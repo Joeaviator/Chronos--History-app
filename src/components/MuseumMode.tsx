@@ -5,6 +5,7 @@ import { cn } from '../lib/utils';
 import { ARTIFACTS } from '../constants';
 import { Artifact } from '../types';
 import { getMuseumStory } from '../services/gemini';
+import { OptimizedImage } from './OptimizedImage';
 import { BookOpen, Sparkles, X, Loader2, Scroll } from 'lucide-react';
 
 export const MuseumMode: React.FC = () => {
@@ -81,11 +82,10 @@ export const MuseumMode: React.FC = () => {
             </div>
 
             <div className="relative h-64 mb-8 rounded-2xl overflow-hidden">
-              <img 
+              <OptimizedImage 
                 src={artifact.imageUrl} 
                 alt={artifact.name} 
-                className="w-full h-full object-cover transition-transform duration-1000 group-hover:scale-110 visual-style" 
-                referrerPolicy="no-referrer"
+                className="w-full h-full transition-transform duration-1000 group-hover:scale-110" 
               />
               <div className="absolute inset-0 bg-black/60 to-transparent" />
               
@@ -162,14 +162,13 @@ export const MuseumMode: React.FC = () => {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                 <div className="relative">
-                  <img 
+                  <OptimizedImage 
                     src={selectedArtifact.imageUrl} 
                     alt={selectedArtifact.name} 
                     className={cn(
-                      "w-full aspect-square object-cover rounded-3xl shadow-2xl visual-style",
+                      "w-full aspect-square rounded-3xl shadow-2xl",
                       theme === 'futuristic' ? "border-2 border-cyan-500/50" : "border-4 border-amber-600/50"
                     )}
-                    referrerPolicy="no-referrer"
                   />
                   {theme === 'futuristic' && (
                     <motion.div 

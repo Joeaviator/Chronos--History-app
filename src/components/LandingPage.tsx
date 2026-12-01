@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Sparkles, Clock, MessageSquare, Shield, ChevronRight, History, Zap } from 'lucide-react';
+import { Sparkles, Clock, MessageSquare, Shield, ChevronRight, History, Zap, ExternalLink } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { OptimizedImage } from './OptimizedImage';
 import { useApp } from './Layout';
+import { STARVORTEX_MAINFRAME_URL } from '../services/ecosystemService';
 
 export const LandingPage: React.FC = () => {
   const { login, theme, authError, setAuthError, isLoggingIn } = useApp();
@@ -69,7 +71,7 @@ export const LandingPage: React.FC = () => {
           "absolute inset-0 opacity-[0.05] pointer-events-none",
           theme === 'futuristic' 
             ? "bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:40px_40px]"
-            : "bg-[url('https://www.transparenttextures.com/patterns/dark-matter.png')]"
+            : "bg-[url('https://image.pollinations.ai/prompt/Very%20subtle%20dark%20techno%20pattern%20texture%2C%20minimal%2C%20in%20the%20style%20of%20nanao%20abanana?width=256&height=256&model=flux')]"
         )} />
       </div>
 
@@ -86,10 +88,24 @@ export const LandingPage: React.FC = () => {
             "text-xl font-black tracking-tighter",
             theme === 'futuristic' ? "text-white" : "text-amber-100 font-serif italic"
           )}>
-            STORYTELLER
+            CHRONOS
           </span>
         </div>
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-4">
+          <a
+            href={STARVORTEX_MAINFRAME_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={cn(
+              "hidden sm:flex items-center gap-1.5 px-4 py-2 rounded-full text-[10px] font-bold uppercase tracking-widest transition-all border",
+              theme === 'futuristic'
+                ? "border-white/10 text-white/60 hover:text-cyan-400 hover:border-cyan-500/40"
+                : "border-amber-900/30 text-amber-200/60 hover:text-amber-300 hover:border-amber-600/40"
+            )}
+          >
+            <span>StarVortexAI Mainframe</span>
+            <ExternalLink size={12} />
+          </a>
           <AnimatePresence>
             {authError && (
               <motion.div
@@ -103,17 +119,14 @@ export const LandingPage: React.FC = () => {
               >
                 <div className="flex items-center gap-3">
                   <Shield size={14} />
-                  <span>Auth Security Error</span>
+                  <span>Passport Auth Error</span>
                   <button onClick={() => setAuthError(null)} className="ml-auto hover:text-white transition-colors">
                     <Zap size={12} />
                   </button>
                 </div>
-                <p className="normal-case opacity-80 font-mono text-[9px] leading-relaxed break-all">
+                <p className="normal-case opacity-80 font-mono text-[9px] leading-relaxed break-words">
                   {authError}
                 </p>
-                <div className="pt-2 border-t border-red-500/20 text-[8px] opacity-60">
-                  Current Origin: {window.location.origin}
-                </div>
               </motion.div>
             )}
           </AnimatePresence>
@@ -131,10 +144,10 @@ export const LandingPage: React.FC = () => {
             {isLoggingIn ? (
               <span className="flex items-center gap-2">
                 <Zap size={12} className="animate-spin" />
-                Connecting...
+                Redirecting to Passport...
               </span>
             ) : (
-              "Sign In"
+              "Login using Passport"
             )}
           </button>
         </div>
@@ -185,15 +198,17 @@ export const LandingPage: React.FC = () => {
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={login}
+            disabled={isLoggingIn}
             className={cn(
               "group relative px-12 py-5 rounded-2xl font-black text-lg uppercase tracking-widest overflow-hidden transition-all",
               theme === 'futuristic' 
                 ? "bg-cyan-500 text-black neon-glow" 
-                : "bg-amber-600 text-white shadow-[0_0_30px_rgba(212,175,55,0.3)]"
+                : "bg-amber-600 text-white shadow-[0_0_30px_rgba(212,175,55,0.3)]",
+              isLoggingIn && "opacity-60 cursor-wait"
             )}
           >
             <span className="relative z-10 flex items-center gap-3">
-              Begin Your Journey <ChevronRight size={24} />
+              {isLoggingIn ? 'Redirecting to Passport...' : 'Login using Passport'} <ChevronRight size={24} />
             </span>
             <motion.div 
               className="absolute inset-0 bg-white/20 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-500"
@@ -265,11 +280,10 @@ export const LandingPage: React.FC = () => {
               )}
             >
               <div className="absolute inset-0 blur-2xl opacity-40 scale-110">
-                <img 
-                  src="https://images.unsplash.com/photo-1461360228754-6e81c478b882?q=80&w=2000" 
+                <OptimizedImage 
+                  src="https://image.pollinations.ai/prompt/Cinematic%20collage%20of%20human%20history%20from%20ancient%20to%20modern%2C%20dreamy%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=1000&model=flux" 
                   alt="Preview" 
-                  className="w-full h-full object-cover"
-                  referrerPolicy="no-referrer"
+                  className="w-full h-full"
                 />
               </div>
               
@@ -407,14 +421,16 @@ export const LandingPage: React.FC = () => {
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
               onClick={login}
+              disabled={isLoggingIn}
               className={cn(
                 "px-16 py-6 rounded-3xl font-black text-xl uppercase tracking-widest transition-all",
                 theme === 'futuristic' 
                   ? "bg-white text-black hover:bg-cyan-400" 
-                  : "bg-amber-600 text-white hover:bg-amber-500"
+                  : "bg-amber-600 text-white hover:bg-amber-500",
+                isLoggingIn && "opacity-60 cursor-wait"
               )}
             >
-              Sign In to Unlock
+              {isLoggingIn ? 'Redirecting to Passport...' : 'Login using Passport'}
             </motion.button>
           </div>
 
@@ -433,10 +449,19 @@ export const LandingPage: React.FC = () => {
       </section>
 
       {/* Footer */}
-      <footer className="relative z-10 py-12 px-8 border-t border-white/5 text-center">
+      <footer className="relative z-10 py-12 px-8 border-t border-white/5 text-center space-y-2">
         <p className="text-[10px] uppercase tracking-[0.5em] opacity-30 font-bold">
-          © 2026 Chronos Storyteller • All Rights Reserved
+          © 2026 Chronos • StarVortexAI Temporal Node
         </p>
+        <a
+          href={STARVORTEX_MAINFRAME_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.3em] opacity-40 hover:opacity-80 transition-opacity"
+        >
+          <span>Return to StarVortexAI Mainframe</span>
+          <ExternalLink size={10} />
+        </a>
       </footer>
     </div>
   );

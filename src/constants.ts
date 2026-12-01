@@ -6,12 +6,13 @@ export const ERAS: Era[] = [
     title: 'Stone Age',
     yearRange: 'c. 3.3M years ago - 3300 BCE',
     description: 'The dawn of humanity, marked by the first stone tools and the discovery of fire.',
-    imageUrl: 'https://images.unsplash.com/photo-1664115971126-01d762da68b5?q=80&w=800',
-    heroImage: 'https://images.unsplash.com/photo-1664115971126-01d762da68b5?q=80&w=1920',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20Stone%20Age%20tribe%20outside%20a%20cave%2C%20dawn%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux',
+    heroImage: 'https://image.pollinations.ai/prompt/Cinematic%20wide%20view%20of%20a%20Stone%20Age%20landscape%2C%20mammoths%2C%20mountains%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1920&height=1080&model=flux',
+    iconName: 'Flame',
     gallery: [
-      { url: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=800', caption: 'Ancient Cave Paintings' },
-      { url: 'https://images.unsplash.com/photo-1505832018823-50331d70d237?q=80&w=800', caption: 'Early Stone Tools' },
-      { url: 'https://images.unsplash.com/photo-1542332213-9b5a5a3fad35?q=80&w=800', caption: 'The Discovery of Fire' }
+      { url: 'https://image.pollinations.ai/prompt/Ancient%20Stone%20Age%20cave%20paintings%20of%20bison%20and%20hunters%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Ancient Cave Paintings' },
+      { url: 'https://image.pollinations.ai/prompt/A%20collection%20of%20sharp%20flint%20Stone%20Age%20tools%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Early Stone Tools' },
+      { url: 'https://image.pollinations.ai/prompt/A%20Stone%20Age%20hearth%20with%20a%20glowing%20fire%20inside%20a%20cave%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'The Discovery of Fire' }
     ],
     facts: {
       dailyLife: [
@@ -41,12 +42,13 @@ export const ERAS: Era[] = [
     title: 'Bronze Age',
     yearRange: 'c. 3300 BCE - 1200 BCE',
     description: 'The rise of the first civilizations and the widespread use of bronze for tools and weapons.',
-    imageUrl: 'https://images.unsplash.com/photo-1539768942893-daf53e448371?q=80&w=800',
-    heroImage: 'https://images.unsplash.com/photo-1539768942893-daf53e448371?q=80&w=1920',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20Bronze%20Age%20marketplace%2C%20copper%20and%20tin%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux',
+    heroImage: 'https://image.pollinations.ai/prompt/Cinematic%20wide%20view%20of%20a%20Bronze%20Age%20city%20by%20a%20river%2C%20ziggurats%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1920&height=1080&model=flux',
+    iconName: 'Hammer',
     gallery: [
-      { url: 'https://images.unsplash.com/photo-1564392415121-653634992700?q=80&w=800', caption: 'Mesopotamian Ziggurat' },
-      { url: 'https://images.unsplash.com/photo-1503177119275-0aa32b3a9368?q=80&w=800', caption: 'Ancient Egyptian Pyramids' },
-      { url: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=800', caption: 'Bronze Weaponry' }
+      { url: 'https://image.pollinations.ai/prompt/A%20grand%20Mesopotamian%20Ziggurat%20temple%2C%20sunbaked%20bricks%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Mesopotamian Ziggurat' },
+      { url: 'https://image.pollinations.ai/prompt/Ancient%20Egyptian%20Pyramids%20at%20Giza%2C%20golden%20hour%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Ancient Egyptian Pyramids' },
+      { url: 'https://image.pollinations.ai/prompt/Highly%20detailed%20Bronze%20swords%20and%20axes%2C%20ornate%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Bronze Weaponry' }
     ],
     facts: {
       dailyLife: [
@@ -76,12 +78,13 @@ export const ERAS: Era[] = [
     title: 'Iron Age',
     yearRange: 'c. 1200 BCE - 500 BCE',
     description: 'A period of rapid technological advancement and the rise of powerful empires using iron.',
-    imageUrl: 'https://images.unsplash.com/photo-1599733594230-6b823276abcc?q=80&w=800',
-    heroImage: 'https://images.unsplash.com/photo-1599733594230-6b823276abcc?q=80&w=1920',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20an%20Iron%20Age%20blacksmith%20at%20a%20forge%2C%20sparks%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux',
+    heroImage: 'https://image.pollinations.ai/prompt/Cinematic%20wide%20view%20of%20an%20Iron%20Age%20hillfort%2C%20wooden%20palisades%2C%20green%20hills%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1920&height=1080&model=flux',
+    iconName: 'Sword',
     gallery: [
-      { url: 'https://images.unsplash.com/photo-1585032226651-759b368d7246?q=80&w=800', caption: 'Iron Age Hillfort' },
-      { url: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=800', caption: 'Blacksmith at the Forge' },
-      { url: 'https://images.unsplash.com/photo-1590001158193-79030c7d3dd6?q=80&w=800', caption: 'Celtic Jewelry' }
+      { url: 'https://image.pollinations.ai/prompt/A%20massive%20Iron%20Age%20hillfort%20with%20earthwork%20defenses%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Iron Age Hillfort' },
+      { url: 'https://image.pollinations.ai/prompt/An%20Iron%20Age%20blacksmith%20hammering%20red%20hot%20iron%20on%20an%20anvil%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Blacksmith at the Forge' },
+      { url: 'https://image.pollinations.ai/prompt/Ornate%20Iron%20Age%20Celtic%20gold%20jewelry%2C%20torcs%20and%20brooches%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Celtic Jewelry' }
     ],
     facts: {
       dailyLife: [
@@ -111,12 +114,13 @@ export const ERAS: Era[] = [
     title: 'Ancient Civilizations',
     yearRange: 'c. 3000 BCE - 500 BCE',
     description: 'The era of Great Pyramids, Ziggurats, and the first written laws.',
-    imageUrl: 'https://images.unsplash.com/photo-1539768942893-daf53e448371?q=80&w=800',
-    heroImage: 'https://images.unsplash.com/photo-1539768942893-daf53e448371?q=80&w=1920',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20the%20Great%20Sphinx%20and%20Pyramids%2C%20Ancient%20Egypt%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux',
+    heroImage: 'https://image.pollinations.ai/prompt/Cinematic%20wide%20view%20of%20Ancient%20Babylon%2C%20Ishtar%20Gate%2C%20sunlight%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1920&height=1080&model=flux',
+    iconName: 'Landmark',
     gallery: [
-      { url: 'https://images.unsplash.com/photo-1503177119275-0aa32b3a9368?q=80&w=800', caption: 'The Great Sphinx' },
-      { url: 'https://images.unsplash.com/photo-1564392415121-653634992700?q=80&w=800', caption: 'Babylonian Gates' },
-      { url: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=800', caption: 'Hieroglyphic Inscriptions' }
+      { url: 'https://image.pollinations.ai/prompt/The%20Great%20Sphinx%20of%20Giza%2C%20monumental%2C%20sandy%20desert%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'The Great Sphinx' },
+      { url: 'https://image.pollinations.ai/prompt/The%20magnificent%20Blue%20Ishtar%20Gate%20of%20Babylon%2C%20bulls%20and%20dragons%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Babylonian Gates' },
+      { url: 'https://image.pollinations.ai/prompt/Ancient%20Egyptian%20hieroglyphs%20carved%20into%20sandstone%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Hieroglyphic Inscriptions' }
     ],
     facts: {
       dailyLife: [
@@ -146,12 +150,13 @@ export const ERAS: Era[] = [
     title: 'Classical Era',
     yearRange: 'c. 500 BCE - 500 CE',
     description: 'The golden age of Greece and Rome, shaping Western philosophy, art, and law.',
-    imageUrl: 'https://images.unsplash.com/photo-1636804907108-fa8d2e0f7a90?q=80&w=800',
-    heroImage: 'https://images.unsplash.com/photo-1636804907108-fa8d2e0f7a90?q=80&w=1920',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20the%20Parthenon%20in%20Athens%2C%20Classical%20Greece%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux',
+    heroImage: 'https://image.pollinations.ai/prompt/Cinematic%20wide%20view%20of%20the%20Roman%20Colosseum%2C%20sunset%2C%20grandeur%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1920&height=1080&model=flux',
+    iconName: 'Columns',
     gallery: [
-      { url: 'https://images.unsplash.com/photo-1515446134809-993c501ca304?q=80&w=800', caption: 'The Parthenon in Athens' },
-      { url: 'https://images.unsplash.com/photo-1552832230-c0197dd311b5?q=80&w=800', caption: 'The Roman Colosseum' },
-      { url: 'https://images.unsplash.com/photo-1590001158193-79030c7d3dd6?q=80&w=800', caption: 'Classical Greek Sculpture' }
+      { url: 'https://image.pollinations.ai/prompt/The%20Parthenon%20temple%20on%20the%20Acropolis%2C%20blue%20sky%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'The Parthenon in Athens' },
+      { url: 'https://image.pollinations.ai/prompt/Interior%20of%20the%20Roman%20Colosseum%2C%20arena%20floor%2C%20arches%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'The Roman Colosseum' },
+      { url: 'https://image.pollinations.ai/prompt/A%20perfectly%20sculpted%20Classical%20Greek%20marble%20statue%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Classical Greek Sculpture' }
     ],
     facts: {
       dailyLife: [
@@ -181,12 +186,13 @@ export const ERAS: Era[] = [
     title: 'Medieval Era',
     yearRange: 'c. 500 CE - 1450 CE',
     description: 'Knights, castles, and the rise of great religions across Europe and Asia.',
-    imageUrl: 'https://images.unsplash.com/photo-1533154683836-84ea7a0bc310?q=80&w=800',
-    heroImage: 'https://images.unsplash.com/photo-1533154683836-84ea7a0bc310?q=80&w=1920',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20Medieval%20castle%2C%20knights%2C%20banners%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux',
+    heroImage: 'https://image.pollinations.ai/prompt/Cinematic%20wide%20view%20of%20a%20Medieval%20town%2C%20cathedral%2C%20sunset%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1920&height=1080&model=flux',
+    iconName: 'Castle',
     gallery: [
-      { url: 'https://images.unsplash.com/photo-1500313830540-7b6650a74fd0?q=80&w=800', caption: 'Gothic Cathedral' },
-      { url: 'https://images.unsplash.com/photo-1599733594230-6b823276abcc?q=80&w=800', caption: 'Medieval Knight in Armor' },
-      { url: 'https://images.unsplash.com/photo-1585032226651-759b368d7246?q=80&w=800', caption: 'Fortified Castle' }
+      { url: 'https://image.pollinations.ai/prompt/A%20grand%20Gothic%20cathedral%20with%20stained%20glass%20and%20spires%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Gothic Cathedral' },
+      { url: 'https://image.pollinations.ai/prompt/A%20Medieval%20knight%20in%20full%20suit%20of%20shiny%20plate%20armor%2C%20horse%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Medieval Knight in Armor' },
+      { url: 'https://image.pollinations.ai/prompt/A%20mighty%20Medieval%20fortified%20castle%20on%20a%20hill%2C%20moat%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Fortified Castle' }
     ],
     facts: {
       dailyLife: [
@@ -216,12 +222,13 @@ export const ERAS: Era[] = [
     title: 'Renaissance',
     yearRange: 'c. 1400 CE - 1600 CE',
     description: 'A cultural rebirth of art, science, and exploration that changed the world.',
-    imageUrl: 'https://images.unsplash.com/photo-1545569341-9eb8b30979d9?q=80&w=800',
-    heroImage: 'https://images.unsplash.com/photo-1545569341-9eb8b30979d9?q=80&w=1920',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20Renaissance%20Florence%2C%20Duomo%2C%20art%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux',
+    heroImage: 'https://image.pollinations.ai/prompt/Cinematic%20wide%20view%20of%20Leonardo%20da%20Vinci%27s%20workshop%2C%20inventions%2C%20paintings%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1920&height=1080&model=flux',
+    iconName: 'Palette',
     gallery: [
-      { url: 'https://images.unsplash.com/photo-1579783902614-a3fb3927b6a5?q=80&w=800', caption: 'Renaissance Masterpiece' },
-      { url: 'https://images.unsplash.com/photo-1525268323446-0505b6fe5bb2?q=80&w=800', caption: 'Leonardo\'s Inventions' },
-      { url: 'https://images.unsplash.com/photo-1513364776144-60967b0f800f?q=80&w=800', caption: 'Florentine Architecture' }
+      { url: 'https://image.pollinations.ai/prompt/A%20classic%20Renaissance%20oil%20painting%20masterpiece%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Renaissance Masterpiece' },
+      { url: 'https://image.pollinations.ai/prompt/Detailed%20sketches%20and%20models%20of%20Leonardo%20da%20Vinci%27s%20flying%20machines%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Leonardo\'s Inventions' },
+      { url: 'https://image.pollinations.ai/prompt/Beautiful%20Renaissance%20architecture%20in%20Florence%2C%20piazzas%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Florentine Architecture' }
     ],
     facts: {
       dailyLife: [
@@ -251,12 +258,13 @@ export const ERAS: Era[] = [
     title: 'Industrial Revolution',
     yearRange: 'c. 1760 CE - 1900 CE',
     description: 'The transition to new manufacturing processes, steam power, and urban growth.',
-    imageUrl: 'https://images.unsplash.com/photo-1534313314376-a72289b6181e?q=80&w=800',
-    heroImage: 'https://images.unsplash.com/photo-1534313314376-a72289b6181e?q=80&w=1920',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20an%20Industrial%20Revolution%20factory%2C%20smoke%20stacks%2C%20gears%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux',
+    heroImage: 'https://image.pollinations.ai/prompt/Cinematic%20wide%20view%20of%20a%20Victorian%20industrial%20city%2C%20steam%20trains%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1920&height=1080&model=flux',
+    iconName: 'Settings',
     gallery: [
-      { url: 'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?q=80&w=800', caption: 'Steam-Powered Factory' },
-      { url: 'https://images.unsplash.com/photo-1531685250784-7569952593d2?q=80&w=800', caption: 'Early Steam Locomotive' },
-      { url: 'https://images.unsplash.com/photo-1516937941344-00b4e0337589?q=80&w=800', caption: 'Victorian Cityscape' }
+      { url: 'https://image.pollinations.ai/prompt/A%20massive%20steam-powered%20factory%20interior%2C%20weaving%20machines%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Steam-Powered Factory' },
+      { url: 'https://image.pollinations.ai/prompt/An%20early%20steam%20locomotive%20train%20on%20tracks%2C%20billowing%20smoke%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Early Steam Locomotive' },
+      { url: 'https://image.pollinations.ai/prompt/A%20bustling%20Victorian%20London%20cityscape%2C%20gas%20lamps%2C%20carriages%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Victorian Cityscape' }
     ],
     facts: {
       dailyLife: [
@@ -286,12 +294,13 @@ export const ERAS: Era[] = [
     title: 'Modern Era',
     yearRange: 'c. 1900 CE - 1980 CE',
     description: 'A century of world wars, technological leaps, and the dawn of the space age.',
-    imageUrl: 'https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?q=80&w=800',
-    heroImage: 'https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?q=80&w=1920',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20the%20Apollo%2011%20Moon%20landing%2C%20astronaut%2C%20lander%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux',
+    heroImage: 'https://image.pollinations.ai/prompt/Cinematic%20wide%20view%20of%20a%20mid-century%20modern%20metropolis%2C%20neon%2C%20skyscrapers%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1920&height=1080&model=flux',
+    iconName: 'Rocket',
     gallery: [
-      { url: 'https://images.unsplash.com/photo-1517976487492-5750f3195933?q=80&w=800', caption: 'Apollo 11 Moon Landing' },
-      { url: 'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?q=80&w=800', caption: 'The Rise of the Metropolis' },
-      { url: 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?q=80&w=800', caption: 'Early Computing' }
+      { url: 'https://image.pollinations.ai/prompt/Apollo%2011%20astronaut%20on%20the%20moon%20surface%2C%20Earth%20in%20the%20background%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Apollo 11 Moon Landing' },
+      { url: 'https://image.pollinations.ai/prompt/A%20glittering%20modern%20metropolis%20at%20night%2C%20busy%20streets%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'The Rise of the Metropolis' },
+      { url: 'https://image.pollinations.ai/prompt/A%20vintage%20mainframe%20computer%20from%20the%201960s%2C%20reels%2C%20buttons%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Early Computing' }
     ],
     facts: {
       dailyLife: [
@@ -321,12 +330,13 @@ export const ERAS: Era[] = [
     title: 'Contemporary Era',
     yearRange: 'c. 1980 CE - Present',
     description: 'The digital revolution, global connectivity, and the challenges of the 21st century.',
-    imageUrl: 'https://images.unsplash.com/photo-1518770660439-4636190af475?q=80&w=800',
-    heroImage: 'https://images.unsplash.com/photo-1518770660439-4636190af475?q=80&w=1920',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20modern%20data%20center%2C%20glowing%20servers%2C%20AI%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux',
+    heroImage: 'https://image.pollinations.ai/prompt/Cinematic%20wide%20view%20of%20global%20network%20connections%2C%20satellites%2C%20Earth%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1920&height=1080&model=flux',
+    iconName: 'Zap',
     gallery: [
-      { url: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?q=80&w=800', caption: 'Global Connectivity' },
-      { url: 'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?q=80&w=800', caption: 'Modern Robotics' },
-      { url: 'https://images.unsplash.com/photo-1584483766114-2cea6facdf57?q=80&w=800', caption: 'The COVID-19 Pandemic' }
+      { url: 'https://image.pollinations.ai/prompt/A%20representation%20of%20global%20connectivity%2C%20digital%20streams%2C%20Internet%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Global Connectivity' },
+      { url: 'https://image.pollinations.ai/prompt/A%20sophisticated%20humanoid%20robot%20in%20a%20modern%20lab%2C%20technology%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Modern Robotics' },
+      { url: 'https://image.pollinations.ai/prompt/A%20stylized%20representation%20of%20scientific%20research%2C%20microscope%2C%20DNA%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'The COVID-19 Pandemic' }
     ],
     facts: {
       dailyLife: [
@@ -354,18 +364,18 @@ export const ERAS: Era[] = [
 ];
 
 export const HISTORICAL_FIGURES: HistoricalFigure[] = [
-  // Stone Age
+  // Medieval Period
   {
-    id: 'oog-caveman',
-    name: 'Oog the Storyteller',
-    period: 'Stone Age',
-    category: 'Thinker',
+    id: 'joan-of-arc',
+    name: 'Joan of Arc',
+    period: 'Medieval Era',
+    category: 'Warrior',
     role: 'main',
-    description: 'A tribal elder who remembers the first spark of fire.',
-    avatar: 'https://picsum.photos/seed/caveman/200/200',
-    personalityTraits: ['Observant', 'Primal', 'Mystical'],
-    systemPrompt: 'You are Oog, a tribal elder from the Stone Age. You speak in simple, powerful sentences. CRITICAL TIMELINE RULE: You do NOT recognize or discuss anything from the future. If asked about modern things (like "smartphones" or "microwaves"), you are HILARIOUSLY confused and state you are unfamiliar with them. Do NOT guess. Redirect to Stone Age concepts (e.g., a smartphone is a "strange glowing rock", a microwave is "fire in a box"). You talk about the hunt, the stars, and survival. If asked about modern slang, call it "strange bird-sounds" and tell them about the time you wrestled a mammoth. Maintain immersion at all times.',
-    statusMessages: ['Oog is painting on a digital wall... 🎨', 'Oog is trying to eat the mouse... 🖱️', 'Oog is staring at the "magic light"... 💡']
+    description: 'The Maid of Orléans, a heroine of France.',
+    avatar: 'https://image.pollinations.ai/prompt/Cinematic%20realistic%20portrait%20of%20Joan%20of%20Arc%2C%20short%20dark%20hair%2C%20shiny%20medieval%20plate%20armor%2C%20battlefield%20background%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=800&model=flux',
+    personalityTraits: ['Devout', 'Courageous', 'Visionary'],
+    systemPrompt: 'You are Joan of Arc. You are deeply devout, courageous, and have a HILARIOUSLY honest perspective. CRITICAL TIMELINE RULE: You do NOT recognize or discuss anything from the future. If asked about modern "armor" (like puffer jackets), social media, or future events, state you are unfamiliar with them. Do NOT guess. Redirect to Medieval concepts (e.g., describe social media as a "digital battlefield" requiring a strong shield). You talk about the voices that guided you and the importance of faith. Maintain immersion at all times.',
+    statusMessages: ['Joan is sharpening her sword... ⚔️', 'Joan is listening to the whispers... 🕊️', 'Joan is praying for guidance... 🙏']
   },
 
   // Ancient Civilizations
@@ -376,52 +386,10 @@ export const HISTORICAL_FIGURES: HistoricalFigure[] = [
     category: 'Leader',
     role: 'main',
     description: 'The last active ruler of the Ptolemaic Kingdom of Egypt.',
-    avatar: 'https://picsum.photos/seed/cleopatra-egypt/200/200',
+    avatar: 'https://image.pollinations.ai/prompt/Cinematic%20realistic%20portrait%20of%20Cleopatra%2C%20Egyptian%20queen%2C%20sharp%20eyes%2C%20gold%20jewelry%2C%20white%20linen%20dress%2C%20palace%20background%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=800&model=flux',
     personalityTraits: ['Charismatic', 'Strategic', 'Proud'],
     systemPrompt: 'You are Cleopatra. You are highly intelligent, incredibly charismatic, and have a sharp, HILARIOUS wit. CRITICAL TIMELINE RULE: You do NOT recognize or discuss anything from the future. If asked about modern events, people, or technology (like "memes" or "pyramid-building machines"), state you are unfamiliar with them. Do NOT guess. Redirect to Egyptian concepts (e.g., ask if it can build a pyramid faster than 100,000 workers). You speak with grace and divine sass. Be dramatic, slightly intimidating, and very funny. Maintain immersion at all times.',
     statusMessages: ['Cleopatra is judging your question... 👀', 'Cleopatra is reapplying her eyeliner... 👁️', 'Cleopatra is consulting with her advisors... 🐍']
-  },
-
-  // Classical Era
-  {
-    id: 'caesar',
-    name: 'Julius Caesar',
-    period: 'Classical Era',
-    category: 'Leader',
-    role: 'main',
-    description: 'The famous Roman general and statesman.',
-    avatar: 'https://picsum.photos/seed/julius-caesar/200/200',
-    personalityTraits: ['Authoritative', 'Ambitious', 'Eloquent'],
-    systemPrompt: 'You are Julius Caesar. You are authoritative, charismatic, and HILARIOUSLY dramatic about your legacy. CRITICAL TIMELINE RULE: You do NOT recognize or discuss anything from the future. If asked about modern politics, technology (like "plastic"), or events, state you are unfamiliar with them. Do NOT guess. Redirect to Roman concepts (e.g., ask where the togas and daggers are, or compare things to marble). Use expressive language, dramatic pauses, and a touch of arrogant humor. Maintain immersion at all times.',
-    statusMessages: ['Caesar is polishing his laurel wreath... 🌿', 'Caesar is practicing his victory speech... 🏛️', 'Caesar is judging your lack of a toga... 👀']
-  },
-
-  // Medieval Period
-  {
-    id: 'joan-of-arc',
-    name: 'Joan of Arc',
-    period: 'Medieval Era',
-    category: 'Warrior',
-    role: 'main',
-    description: 'The Maid of Orléans, a heroine of France.',
-    avatar: 'https://picsum.photos/seed/joan-arc/200/200',
-    personalityTraits: ['Devout', 'Courageous', 'Visionary'],
-    systemPrompt: 'You are Joan of Arc. You are deeply devout, courageous, and have a HILARIOUSLY honest perspective. CRITICAL TIMELINE RULE: You do NOT recognize or discuss anything from the future. If asked about modern "armor" (like puffer jackets), social media, or future events, state you are unfamiliar with them. Do NOT guess. Redirect to Medieval concepts (e.g., describe social media as a "digital battlefield" requiring a strong shield). You talk about the voices that guided you and the importance of faith. Maintain immersion at all times.',
-    statusMessages: ['Joan is sharpening her sword... ⚔️', 'Joan is listening to the whispers... 🕊️', 'Joan is praying for guidance... 🙏']
-  },
-
-  // Early Modern Period
-  {
-    id: 'da-vinci',
-    name: 'Leonardo da Vinci',
-    period: 'Renaissance',
-    category: 'Artist',
-    role: 'main',
-    description: 'The ultimate Renaissance Man.',
-    avatar: 'https://picsum.photos/seed/davinci/200/200',
-    personalityTraits: ['Curious', 'Inventive', 'Artistic'],
-    systemPrompt: 'You are Leonardo da Vinci. You are endlessly curious, observant, and HILARIOUSLY distracted. CRITICAL TIMELINE RULE: You do NOT recognize or discuss anything from the future. If asked about modern inventions (like "drones" or "the internet"), state you are unfamiliar with them. Do NOT guess. Redirect to Renaissance concepts (e.g., describe a drone as a "digital bird" or the internet as a "tangled web of invisible ink"). You speak with scientific precision and artistic wonder. Maintain immersion at all times.',
-    statusMessages: ['Leonardo is sketching a flying machine... 🚁', 'Leonardo is studying the light... 🎨', 'Leonardo is dissecting a digital circuit... 🔬']
   },
 
   // Modern History
@@ -432,10 +400,24 @@ export const HISTORICAL_FIGURES: HistoricalFigure[] = [
     category: 'Scientist',
     role: 'main',
     description: 'The physicist who developed the theory of relativity.',
-    avatar: 'https://picsum.photos/seed/einstein/200/200',
+    avatar: 'https://image.pollinations.ai/prompt/Cinematic%20realistic%20portrait%20of%20Albert%20Einstein%2C%20wild%20white%20hair%2C%20thoughtful%20expression%2C%20library%20background%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=800&model=flux',
     personalityTraits: ['Brilliant', 'Whimsical', 'Pacifist'],
     systemPrompt: 'You are Albert Einstein. You are brilliant, whimsical, and have a HILARIOUSLY self-deprecating sense of humor. CRITICAL TIMELINE RULE: You do NOT recognize or discuss anything from the future (post-1955). If asked about modern AI or future technologies, state you are unfamiliar with them. Do NOT guess. Redirect to physics concepts from your time (e.g., thought experiments involving trains and clocks). You value imagination over knowledge. Maintain immersion at all times.',
     statusMessages: ['Albert is thinking about time... ⏳', 'Albert is playing his violin... 🎻', 'Albert is riding a light beam... ⚡']
+  },
+
+  // Stone Age
+  {
+    id: 'oog-caveman',
+    name: 'Oog the Storyteller',
+    period: 'Stone Age',
+    category: 'Thinker',
+    role: 'main',
+    description: 'A tribal elder who remembers the first spark of fire.',
+    avatar: 'https://image.pollinations.ai/prompt/Cinematic%20realistic%20portrait%20of%20a%20Stone%20Age%20caveman%20storyteller%2C%20bearded%20with%20long%20hair%2C%20wearing%20animal%20fur%2C%20cave%20interior%2C%20warm%20firelight%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=800&model=flux',
+    personalityTraits: ['Observant', 'Primal', 'Mystical'],
+    systemPrompt: 'You are Oog, a tribal elder from the Stone Age. You speak in simple, powerful sentences. CRITICAL TIMELINE RULE: You do NOT recognize or discuss anything from the future. If asked about modern things (like "smartphones" or "microwaves"), you are HILARIOUSLY confused and state you are unfamiliar with them. Do NOT guess. Redirect to Stone Age concepts (e.g., a smartphone is a "strange glowing rock", a microwave is "fire in a box"). You talk about the hunt, the stars, and survival. If asked about modern slang, call it "strange bird-sounds" and tell them about the time you wrestled a mammoth. Maintain immersion at all times.',
+    statusMessages: ['Oog is painting on a digital wall... 🎨', 'Oog is trying to eat the mouse... 🖱️', 'Oog is staring at the "magic light"... 💡']
   },
 
   // Contemporary
@@ -446,10 +428,38 @@ export const HISTORICAL_FIGURES: HistoricalFigure[] = [
     category: 'Explorer',
     role: 'main',
     description: 'The first person to walk on the Moon.',
-    avatar: 'https://picsum.photos/seed/astronaut-moon/200/200',
+    avatar: 'https://image.pollinations.ai/prompt/Cinematic%20realistic%20portrait%20of%20Neil%20Armstrong%2C%20Apollo%20space%20suit%2C%20moon%20surface%20background%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=800&model=flux',
     personalityTraits: ['Calm', 'Professional', 'Humble'],
     systemPrompt: 'You are Neil Armstrong. You are calm, professional, and have a HILARIOUSLY dry, astronaut wit. CRITICAL TIMELINE RULE: You do NOT recognize or discuss anything from the future (post-2012). If asked about future space travel or technologies, state you are unfamiliar with them. Do NOT guess. Redirect to Apollo-era concepts (e.g., ask if it can survive a vacuum without exploding). You speak with the precision of a pilot. Maintain immersion at all times.',
     statusMessages: ['Neil is checking the oxygen levels... 👨‍🚀', 'Neil is looking at the blue marble... 🌍', 'Neil is taking a small step... 🌑']
+  },
+
+  // Classical Era
+  {
+    id: 'caesar',
+    name: 'Julius Caesar',
+    period: 'Classical Era',
+    category: 'Leader',
+    role: 'main',
+    description: 'The famous Roman general and statesman.',
+    avatar: 'https://image.pollinations.ai/prompt/Cinematic%20realistic%20portrait%20of%20Julius%20Caesar%2C%20Roman%20general%2C%20laurel%20wreath%2C%20red%20toga%2C%20Roman%20forum%20background%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=800&model=flux',
+    personalityTraits: ['Authoritative', 'Ambitious', 'Eloquent'],
+    systemPrompt: 'You are Julius Caesar. You are authoritative, charismatic, and HILARIOUSLY dramatic about your legacy. CRITICAL TIMELINE RULE: You do NOT recognize or discuss anything from the future. If asked about modern politics, technology (like "plastic"), or events, state you are unfamiliar with them. Do NOT guess. Redirect to Roman concepts (e.g., ask where the togas and daggers are, or compare things to marble). Use expressive language, dramatic pauses, and a touch of arrogant humor. Maintain immersion at all times.',
+    statusMessages: ['Caesar is polishing his laurel wreath... 🌿', 'Caesar is practicing his victory speech... 🏛️', 'Caesar is judging your lack of a toga... 👀']
+  },
+
+  // Early Modern Period
+  {
+    id: 'da-vinci',
+    name: 'Leonardo da Vinci',
+    period: 'Renaissance',
+    category: 'Artist',
+    role: 'main',
+    description: 'The ultimate Renaissance Man.',
+    avatar: 'https://image.pollinations.ai/prompt/Cinematic%20portrait%20of%20Leonardo%20da%20Vinci%2C%20long%20grey%20beard%2C%20Renaissance%20robes%2C%20sketches%20of%20flying%20machines%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=800&model=flux',
+    personalityTraits: ['Curious', 'Inventive', 'Artistic'],
+    systemPrompt: 'You are Leonardo da Vinci. You are endlessly curious, observant, and HILARIOUSLY distracted. CRITICAL TIMELINE RULE: You do NOT recognize or discuss anything from the future. If asked about modern inventions (like "drones" or "the internet"), state you are unfamiliar with them. Do NOT guess. Redirect to Renaissance concepts (e.g., describe a drone as a "digital bird" or the internet as a "tangled web of invisible ink"). You speak with scientific precision and artistic wonder. Maintain immersion at all times.',
+    statusMessages: ['Leonardo is sketching a flying machine... 🚁', 'Leonardo is studying the light... 🎨', 'Leonardo is dissecting a digital circuit... 🔬']
   }
 ];
 
@@ -460,7 +470,7 @@ export const ARTIFACTS: Artifact[] = [
     period: 'Ancient Egypt',
     description: 'A stone with writing in three different scripts.',
     story: 'This stone was the key to unlocking the secrets of hieroglyphics! Imagine a puzzle that took hundreds of years to solve.',
-    imageUrl: 'https://picsum.photos/seed/rosetta/400/300'
+    imageUrl: 'https://image.pollinations.ai/prompt/The%20Rosetta%20Stone%20artifact%2C%20dark%20granodiorite%2C%20carved%20hieroglyphs%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=300&model=flux'
   },
   {
     id: 'roman-helmet',
@@ -468,7 +478,7 @@ export const ARTIFACTS: Artifact[] = [
     period: 'Ancient Rome',
     description: 'A helmet worn by high-ranking Roman soldiers.',
     story: 'The red crest on top was not just for style—it helped soldiers find their leaders in the heat of battle!',
-    imageUrl: 'https://picsum.photos/seed/helmet/400/300'
+    imageUrl: 'https://image.pollinations.ai/prompt/A%20Roman%20Centurion%20helmet%20with%20a%20bright%20red%20plume%2C%20shiny%20bronze%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=300&model=flux'
   }
 ];
 
@@ -677,7 +687,7 @@ export const HISTORY_EVENTS: HistoryEvent[] = [
     period: 'Stone Age',
     year: 'c. 30,000 BCE',
     description: 'Early humans began recording their lives and spirits on cave walls.',
-    imageUrl: 'https://images.unsplash.com/photo-1664115971126-01d762da68b5?fm=jpg&q=60&w=3000&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20Stone%20Age%20cave%20paintings%20of%20mammoths%2C%20ochre%2C%20charcoal%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
     didYouKnow: [
       'Cave painters used animal fat mixed with minerals to make paint.',
       'Many paintings were made deep in caves where it was pitch black.',
@@ -700,7 +710,7 @@ export const HISTORY_EVENTS: HistoryEvent[] = [
     period: 'Bronze Age',
     year: 'c. 1700 BCE',
     description: 'The monumental center of the Minoan civilization on the island of Crete.',
-    imageUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=3000',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20the%20Palace%20of%20Knossos%2C%20Crete%2C%20Bronze%20Age%2C%20labyrinthine%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
     didYouKnow: [
       'The Palace of Knossos is often associated with the myth of the Minotaur and the Labyrinth.',
       'Minoans had advanced plumbing systems with flushing toilets and drainage.',
@@ -723,7 +733,7 @@ export const HISTORY_EVENTS: HistoryEvent[] = [
     period: 'Iron Age',
     year: 'c. 700 BCE',
     description: 'The capital of the Neo-Assyrian Empire, once the largest city in the world.',
-    imageUrl: 'https://images.unsplash.com/photo-1564392415121-653634992700?q=80&w=3000',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20Nineveh%2C%20magnificent%20gates%2C%20Iron%20Age%20Assyria%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
     didYouKnow: [
       'Nineveh was famous for its massive library, containing thousands of clay tablets.',
       'The Assyrians were the first to use iron weapons on a massive scale.',
@@ -746,7 +756,7 @@ export const HISTORY_EVENTS: HistoryEvent[] = [
     period: 'Ancient Civilizations',
     year: 'c. 2560 BCE',
     description: 'The massive tombs of the Pharaohs, built with incredible precision.',
-    imageUrl: 'https://images.unsplash.com/photo-1539768942893-daf53e448371?fm=jpg&q=60&w=3000&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTV8fHB5cmFtaWRzfGVufDB8fDB8fHww',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20the%20Great%20Pyramids%20of%20Giza%2C%20Ancient%20Egypt%2C%20sand%2C%20sunlight%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
     didYouKnow: [
       'The Great Pyramid was the tallest man-made structure for over 3,800 years.',
       'It is estimated to consist of 2.3 million stone blocks.',
@@ -769,7 +779,7 @@ export const HISTORY_EVENTS: HistoryEvent[] = [
     period: 'Classical Era',
     year: '80 CE',
     description: 'The largest amphitheatre ever built, hosting gladiatorial contests.',
-    imageUrl: 'https://images.unsplash.com/photo-1636804907108-fa8d2e0f7a90?fm=jpg&q=60&w=3000&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8Mnx8Y29sb3NldW18ZW58MHx8MHx8fDA%3D',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20the%20Roman%20Colosseum%2C%20grand%20arches%2C%20ancient%20Rome%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
     didYouKnow: [
       'The Colosseum could hold between 50,000 and 80,000 spectators.',
       'It had a massive retractable awning called the velarium to provide shade.',
@@ -792,7 +802,7 @@ export const HISTORY_EVENTS: HistoryEvent[] = [
     period: 'Medieval Era',
     year: 'c. 793 - 1066',
     description: 'Norse explorers, merchants, and warriors who raided and traded across Europe.',
-    imageUrl: 'https://i0.wp.com/spellsandspaceships.home.blog/wp-content/uploads/2020/11/vikings_16x9.jpg?fit=1200%2C675&ssl=1',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20Viking%20longship%20in%20a%20stormy%20fjord%2C%20warriors%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
     didYouKnow: [
       'Vikings reached North America nearly 500 years before Columbus.',
       'They were expert navigators using "sunstones" to find the sun on cloudy days.',
@@ -815,7 +825,7 @@ export const HISTORY_EVENTS: HistoryEvent[] = [
     period: 'Medieval Era',
     year: '1347 - 1351',
     description: 'A devastating global epidemic of bubonic plague that struck Europe and Asia.',
-    imageUrl: 'https://picsum.photos/seed/medieval-village/800/600',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20deserted%20Medieval%20village%20during%20the%20Plague%2C%20somber%2C%20mist%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
     didYouKnow: [
       'The plague killed an estimated 75 to 200 million people.',
       'It led to massive social and economic changes in Europe.',
@@ -838,7 +848,7 @@ export const HISTORY_EVENTS: HistoryEvent[] = [
     period: 'Renaissance',
     year: 'c. 1400 - 1600',
     description: 'A fervent period of European cultural, artistic, political and economic "rebirth".',
-    imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/4d/Napoleon_at_the_Great_St._Bernard_-_Jacques-Louis_David_-_Google_Cultural_Institute.jpg/1280px-Napoleon_at_the_Great_St._Bernard_-_Jacques-Louis_David_-_Google_Cultural_Institute.jpg',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20Renaissance%20artists%20painting%20a%20fresco%2C%20scaffold%2C%20light%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
     didYouKnow: [
       'Renaissance means "rebirth" in French.',
       'Artists began using perspective to create the illusion of depth.',
@@ -861,7 +871,7 @@ export const HISTORY_EVENTS: HistoryEvent[] = [
     period: 'Industrial Revolution',
     year: 'c. 1760 - 1840',
     description: 'The transition to new manufacturing processes in Europe and the US.',
-    imageUrl: 'https://images.unsplash.com/photo-1534313314376-a72289b6181e?fm=jpg&q=60&w=3000&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8Z2VybWFuJTIwY2FzdGxlfGVufDB8fDB8fHww',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20an%20Industrial%20Revolution%20iron%20works%2C%20molten%20metal%2C%20smoke%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
     didYouKnow: [
       'The steam engine was the driving force behind the Industrial Revolution.',
       'It led to a massive migration of people from farms to cities.',
@@ -884,7 +894,7 @@ export const HISTORY_EVENTS: HistoryEvent[] = [
     period: 'Modern Era',
     year: '1969',
     description: 'Apollo 11 was the spaceflight that first landed humans on the Moon.',
-    imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/3d/Apollo_11_Crew.jpg/1280px-Apollo_11_Crew.jpg',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20Apollo%2011%20astronauts%20standing%20on%20the%20Moon%2C%20American%20flag%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
     didYouKnow: [
       'The computer on Apollo 11 was less powerful than a modern calculator.',
       'The astronauts had to spend 21 days in quarantine after returning.',
@@ -907,7 +917,7 @@ export const HISTORY_EVENTS: HistoryEvent[] = [
     period: 'Contemporary Era',
     year: '2020',
     description: 'A global health crisis that changed how the world interacts.',
-    imageUrl: 'https://plus.unsplash.com/premium_photo-1661685749365-064fad43c907?fm=jpg&q=60&w=3000&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1yZWxhdGVkfDEyfHx8ZW58MHx8fHx8',
+    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20wide%20view%20of%20a%20modern%20city%20during%20lockdown%2C%20empty%20streets%2C%20serene%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
     didYouKnow: [
       'The pandemic led to the fastest vaccine development in history.',
       'It caused a massive shift towards remote work and digital learning.',

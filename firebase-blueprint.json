@@ -12,9 +12,10 @@
         "createdAt": { "type": "string", "format": "date-time", "description": "When the profile was created." },
         "lastLogin": { "type": "string", "format": "date-time", "description": "When the user last logged in." },
         "role": { "type": "string", "enum": ["user", "admin"], "description": "User's role in the application." },
+        "lastSyncApp": { "type": "string", "description": "Most recent StarVortexAI app node synced." },
         "appsUsed": { "type": "array", "items": { "type": "string" }, "description": "List of apps the user has used in the ecosystem." }
       },
-      "required": ["uid", "email", "createdAt", "role"]
+      "required": ["uid", "createdAt", "role"]
     },
     "UserProgress": {
       "title": "User Progress",

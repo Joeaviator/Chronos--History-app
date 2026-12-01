@@ -1,11 +1,27 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { Theme, AppMode } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
-import { Sparkles, Scroll, Clock, MessageSquare, Home, History, LogIn, LogOut, User as UserIcon, Target } from 'lucide-react';
+import { OptimizedImage } from './OptimizedImage';
+import { Sparkles, Scroll, Clock, MessageSquare, Home, History, LogIn, LogOut, User as UserIcon, Target, Eye, ArrowUp, ArrowDown, ExternalLink } from 'lucide-react';
 import { cn } from '../lib/utils';
-import { auth, db, googleProvider, signInWithPopup, signOut, onAuthStateChanged, User, doc, getDoc, setDoc, OperationType, handleFirestoreError, firebaseConfig } from '../firebase';
-import { serverTimestamp } from 'firebase/firestore';
-import { syncEcosystemUser } from '../services/ecosystemService';
+import {
+  auth,
+  authPersistenceReady,
+  signInWithCustomToken,
+  signOut,
+  onAuthStateChanged,
+  User
+} from '../firebase';
+import {
+  CHRONOS_APP_ID,
+  STARVORTEX_MAINFRAME_URL,
+  buildPassportLoginUrl,
+  syncEcosystemUser,
+  syncChronosProgressOnLogin
+} from '../services/ecosystemService';
+import { preloadImages } from '../lib/preloader';
+import { HISTORICAL_FIGURES, ERAS } from '../constants';
+import { TimeControlPanel } from './TimeControlPanel';
 
 interface AppContextType {
   theme: Theme;
@@ -15,10 +31,22 @@ interface AppContextType {
   user: User | null;
   loading: boolean;
   isLoggingIn: boolean;
-  login: () => Promise<void>;
+  isHandlingCallback: boolean;
+  login: () => void;
   logout: () => Promise<void>;
   authError: string | null;
   setAuthError: (error: string | null) => void;
+  // Timeline integration
+  timelineState: {
+    activeEraId: string | null;
+    setActiveEraId: (id: string | null) => void;
+    scrollToEra: (id: string) => void;
+    jumpToStart: () => void;
+    jumpToEnd: () => void;
+    setScrollToEra: (fn: (id: string) => void) => void;
+    setJumpToStart: (fn: () => void) => void;
+    setJumpToEnd: (fn: () => void) => void;
+  };
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -35,91 +63,286 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [isHandlingCallback, setIsHandlingCallback] = useState(() =>
+    typeof window !== 'undefined' && window.location.pathname === '/passport-login-success'
+  );
   const [authError, setAuthError] = useState<string | null>(null);
+  const syncedUidRef = React.useRef<string | null>(null);
+
+  // Timeline state hooks
+  const [activeEraId, setActiveEraId] = useState<string | null>(null);
+  const [scrollFn, setScrollFn] = useState<(id: string) => void>(() => () => {});
+  const [startFn, setStartFn] = useState<() => void>(() => () => {});
+  const [endFn, setEndFn] = useState<() => void>(() => () => {});
 
   useEffect(() => {
     document.body.className = `theme-${theme}`;
   }, [theme]);
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      setUser(currentUser);
-      if (currentUser) {
-        // Ecosystem Integration
-        syncEcosystemUser(currentUser, 'STORYTELLER');
+  const syncUserAndProgress = async (currentUser: User) => {
+    if (syncedUidRef.current === currentUser.uid) return;
+    syncedUidRef.current = currentUser.uid;
+    try {
+      await syncEcosystemUser(currentUser, CHRONOS_APP_ID);
+      await syncChronosProgressOnLogin(currentUser.uid);
+    } catch (error) {
+      syncedUidRef.current = null;
+      console.error('Error syncing Chronos ecosystem state:', error);
+    }
+  };
 
-        // Sync user profile to Firestore
-        const userRef = doc(db, 'users', currentUser.uid);
-        try {
-          const userDoc = await getDoc(userRef);
-          if (!userDoc.exists()) {
-            await setDoc(userRef, {
-              uid: currentUser.uid,
-              displayName: currentUser.displayName,
-              email: currentUser.email,
-              photoURL: currentUser.photoURL,
-              createdAt: serverTimestamp(),
-              lastLogin: serverTimestamp(),
-              role: 'user'
-            });
-          } else {
-            await setDoc(userRef, {
-              lastLogin: serverTimestamp()
-            }, { merge: true });
+  // Handle Passport SSO callback route (/passport-login-success)
+  useEffect(() => {
+    if (window.location.pathname !== '/passport-login-success') return;
+
+    let cancelled = false;
+    const processPassportCallback = async () => {
+      setIsHandlingCallback(true);
+      setAuthError(null);
+
+      const params = new URLSearchParams(window.location.search);
+      const authToken = params.get('auth_token')?.trim() || '';
+      const passportId = params.get('passport_id')?.trim() || '';
+      const callbackError = params.get('error')?.trim() || '';
+
+      // Clear sensitive handshake params from URL immediately
+      window.history.replaceState({}, document.title, '/');
+
+      if (callbackError || !authToken) {
+        if (!cancelled) {
+          setAuthError(
+            callbackError
+              ? `Passport authentication was not completed: ${callbackError}`
+              : 'Invalid or incomplete Passport login callback. Please sign in using Passport.'
+          );
+          setIsHandlingCallback(false);
+          setLoading(false);
+        }
+        return;
+      }
+
+      try {
+        await authPersistenceReady;
+        const credential = await signInWithCustomToken(auth, authToken);
+
+        if (passportId && credential.user.uid !== passportId) {
+          await signOut(auth);
+          syncedUidRef.current = null;
+          if (!cancelled) {
+            setAuthError('Passport identity verification failed: mismatched Passport ID.');
           }
-        } catch (error) {
-          console.error("Error syncing user profile:", error);
-          // We don't use handleFirestoreError here to avoid blocking the app on initial load if rules are still propagating
+          return;
+        }
+
+        await syncUserAndProgress(credential.user);
+      } catch (error: unknown) {
+        console.error('Passport SSO verification failed:', error);
+        if (!cancelled) {
+          const message = error instanceof Error ? error.message : 'Unable to verify Passport token.';
+          setAuthError(`Passport verification failed: ${message}`);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsHandlingCallback(false);
+          setLoading(false);
         }
       }
-      setLoading(false);
-    });
-    return () => unsubscribe();
+    };
+
+    processPassportCallback();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const login = async () => {
+  // Maintain authenticated session across page refreshes
+  useEffect(() => {
+    let unsubscribe = () => {};
+    let mounted = true;
+
+    const initAuthListener = async () => {
+      await authPersistenceReady;
+      if (!mounted) return;
+
+      unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+        if (!mounted) return;
+        setUser(currentUser);
+        if (currentUser) {
+          await syncUserAndProgress(currentUser);
+        } else {
+          syncedUidRef.current = null;
+        }
+        if (window.location.pathname !== '/passport-login-success') {
+          setLoading(false);
+        }
+      });
+    };
+
+    initAuthListener();
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, []);
+
+  const login = () => {
     setAuthError(null);
     setIsLoggingIn(true);
-    try {
-      console.log("Starting Firebase login...");
-      await signInWithPopup(auth, googleProvider);
-      console.log("Firebase login successful");
-    } catch (error: any) {
-      if (error.code === 'auth/popup-closed-by-user') {
-        console.log("User closed the login popup.");
-      } else if (error.code === 'auth/cancelled-popup-request') {
-        console.log("Login request was cancelled due to another popup being opened.");
-      } else {
-        console.error("Login failed:", error);
-        setAuthError(error.message || "An unexpected error occurred during login.");
-      }
-    } finally {
-      setIsLoggingIn(false);
-    }
+    window.location.assign(buildPassportLoginUrl());
   };
 
   const logout = async () => {
     setAuthError(null);
+    syncedUidRef.current = null;
     try {
       await signOut(auth);
       setMode('home');
+      if (window.location.pathname !== '/') {
+        window.history.replaceState({}, document.title, '/');
+      }
     } catch (error) {
-      console.error("Logout failed:", error);
+      console.error('Logout failed:', error);
     }
   };
 
   return (
-    <AppContext.Provider value={{ theme, setTheme, mode, setMode, user, loading, isLoggingIn, login, logout, authError, setAuthError }}>
+    <AppContext.Provider value={{ 
+      theme, setTheme, mode, setMode, user, loading, isLoggingIn, isHandlingCallback, login, logout, authError, setAuthError,
+      timelineState: {
+        activeEraId,
+        setActiveEraId,
+        scrollToEra: scrollFn,
+        jumpToStart: startFn,
+        jumpToEnd: endFn,
+        setScrollToEra: setScrollFn,
+        setJumpToStart: setStartFn,
+        setJumpToEnd: setEndFn
+      }
+    }}>
       {children}
     </AppContext.Provider>
   );
 };
 
+const SidebarButton: React.FC<{ 
+  icon: React.ReactNode; 
+  active: boolean; 
+  onClick: () => void; 
+  label: string;
+  expanded: boolean;
+}> = ({ icon, active, onClick, label, expanded }) => {
+  const { theme } = useApp();
+  return (
+    <motion.button
+      whileHover={{ scale: 1.02 }}
+      whileTap={{ scale: 0.98 }}
+      onClick={onClick}
+      className={cn(
+        "relative flex items-center gap-4 p-4 rounded-xl transition-all duration-300 group overflow-hidden mx-2",
+        active 
+          ? (theme === 'futuristic' ? "bg-cyan-500 text-black shadow-[0_0_15px_rgba(6,182,212,0.5)]" : "bg-amber-600 text-white shadow-lg")
+          : (theme === 'futuristic' ? "text-cyan-400/40 hover:text-cyan-400 hover:bg-cyan-500/5" : "text-amber-100/40 hover:text-amber-100 hover:bg-amber-900/10")
+      )}
+    >
+      {/* Rectangular Tab Indicator */}
+      {active && (
+        <motion.div
+          layoutId="sidebar-active-indicator"
+          className={cn(
+            "absolute left-0 top-0 bottom-0 w-1",
+            theme === 'futuristic' ? "bg-white" : "bg-amber-200"
+          )}
+        />
+      )}
+      
+      <div className="shrink-0 relative z-10">
+        {icon}
+      </div>
+      
+      <AnimatePresence>
+        {expanded && (
+          <motion.span
+            initial={{ opacity: 0, x: -10 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -10 }}
+            className="text-xs font-bold uppercase tracking-[0.2em] whitespace-nowrap relative z-10"
+          >
+            {label}
+          </motion.span>
+        )}
+      </AnimatePresence>
+
+      {!expanded && (
+        <span className={cn(
+          "absolute left-20 px-3 py-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-all duration-300 pointer-events-none whitespace-nowrap text-[10px] font-bold tracking-[0.2em] uppercase z-[100]",
+          theme === 'futuristic' ? "bg-cyan-500 text-black" : "bg-amber-800 text-white"
+        )}>
+          {label}
+        </span>
+      )}
+    </motion.button>
+  );
+};
+
+const NavButton: React.FC<{ 
+  icon: React.ReactNode; 
+  active: boolean; 
+  onClick: () => void; 
+  label: string;
+  theme: string;
+}> = ({ icon, active, onClick, label, theme }) => {
+  return (
+    <motion.button
+      whileHover={{ scale: 1.05 }}
+      whileTap={{ scale: 0.95 }}
+      onClick={onClick}
+      className={cn(
+        "relative flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all duration-300 group",
+        active 
+          ? (theme === 'futuristic' ? "bg-cyan-500/20 text-cyan-400 border border-cyan-500/30" : "bg-amber-900/40 text-amber-500 border border-amber-900/40")
+          : (theme === 'futuristic' ? "text-white/40 hover:text-white hover:bg-white/5" : "text-amber-100/40 hover:text-amber-100 hover:bg-amber-900/10")
+      )}
+    >
+      <div className="shrink-0">
+        {icon}
+      </div>
+      <span className="text-[10px] font-bold uppercase tracking-widest hidden md:inline">
+        {label}
+      </span>
+      {active && (
+        <motion.div 
+          layoutId="nav-active-indicator"
+          className={cn(
+            "absolute -bottom-1 left-2 right-2 h-0.5 rounded-full",
+            theme === 'futuristic' ? "bg-cyan-500 shadow-[0_0_10px_#06b6d4]" : "bg-amber-500 shadow-[0_0_10px_#f59e0b]"
+          )}
+        />
+      )}
+    </motion.button>
+  );
+};
+
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { theme, setTheme, mode, setMode, user, loading, login, logout } = useApp();
+  const { theme, setTheme, mode, setMode, user, loading, login, logout, timelineState } = useApp();
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
   const [scrollY, setScrollY] = useState(0);
+
+  // Preload critical assets
+  useEffect(() => {
+    const criticalImages = [
+      ...HISTORICAL_FIGURES.map(f => f.avatar),
+      ...ERAS.map(e => e.heroImage),
+      ...ERAS.map(e => e.imageUrl),
+      ...ERAS.flatMap(e => e.gallery.map(g => g.url)),
+      "https://image.pollinations.ai/prompt/Cinematic%20collage%20of%20human%20history%20from%20ancient%20to%20modern%2C%20dreamy%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=1000&model=flux"
+    ];
+    // Use a small delay to not block the main thread
+    const timeout = setTimeout(() => {
+      preloadImages(criticalImages);
+    }, 1000);
+    return () => clearTimeout(timeout);
+  }, []);
 
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
     setScrollY(e.currentTarget.scrollTop);
@@ -133,6 +356,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     }, 500);
   };
 
+  const isTimelineMode = mode === 'history' && !isTransitioning;
+
   return (
     <div className="min-h-screen flex flex-col relative overflow-hidden">
       {/* Background Atmosphere */}
@@ -145,7 +370,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           "absolute inset-0 transition-opacity duration-1000",
           theme === 'futuristic' ? "opacity-100" : "opacity-0"
         )}>
-          <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] opacity-20" />
+          <div className="absolute inset-0 bg-[url('https://image.pollinations.ai/prompt/Subtle%20abstract%20carbon%20fiber%20texture%2C%20dark%20grey%2C%20seamless%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=500&height=500&model=flux')] opacity-20" />
           <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:40px_40px]" />
           <div className="absolute top-[-10%] left-[-10%] w-[60%] h-[60%] bg-cyan-500/10 blur-[150px] rounded-full animate-pulse" />
           <div className="absolute bottom-[-10%] right-[-10%] w-[60%] h-[60%] bg-purple-600/10 blur-[150px] rounded-full animate-pulse" />
@@ -187,7 +412,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           "absolute inset-0 transition-opacity duration-1000",
           theme === 'ancient' ? "opacity-100" : "opacity-0"
         )}>
-          <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/dark-matter.png')] opacity-40" />
+          <div className="absolute inset-0 bg-[url('https://image.pollinations.ai/prompt/Subtle%20abstract%20dark%20stone%20texture%2C%20aged%2C%20seamless%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=500&height=500&model=flux')] opacity-40" />
           <div className="absolute inset-0 bg-gradient-to-b from-transparent via-orange-900/5 to-black/60" />
           
           {/* Pillars & Statues (Abstract) */}
@@ -281,143 +506,219 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         )}
       </AnimatePresence>
 
-      {/* Main Layout Structure */}
-      <div className="flex flex-1 relative z-10 overflow-hidden">
-        {/* Sidebar Navigation */}
-        <motion.aside
-          initial={false}
-          animate={{ width: isSidebarExpanded ? 280 : 80 }}
-          onMouseEnter={() => setIsSidebarExpanded(true)}
-          onMouseLeave={() => setIsSidebarExpanded(false)}
+      {/* Global Navbar */}
+      <header className="fixed top-0 left-0 right-0 z-[100] flex justify-center p-6 pointer-events-none">
+        <motion.nav 
+          initial={{ y: -50, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
           className={cn(
-            "h-screen sticky top-0 z-[60] flex flex-col transition-all duration-500 border-r",
-            theme === 'futuristic' 
-              ? "bg-black/80 border-cyan-500/20 backdrop-blur-xl" 
-              : "bg-[#1a140e]/90 border-amber-900/40 backdrop-blur-md"
+            "flex items-center gap-2 p-2 rounded-2xl border backdrop-blur-xl pointer-events-auto shadow-2xl",
+            theme === 'futuristic' ? "bg-black/60 border-cyan-500/20 shadow-cyan-500/10" : "bg-[#1a140e]/80 border-amber-900/40 shadow-amber-900/20"
           )}
         >
-          {/* Sidebar Logo Area */}
-          <div className="p-6 flex items-center gap-4 overflow-hidden">
-            <div 
-              className={cn(
-                "p-3 rounded-xl shrink-0 transition-all duration-500 cursor-pointer",
-                theme === 'futuristic' 
-                  ? "hologram-panel text-cyan-400 neon-glow" 
-                  : "temple-panel text-amber-500 torch-glow"
-              )}
-              onClick={() => setMode('home')}
-            >
-              <History size={24} />
+          <NavButton icon={<Home size={18} />} active={mode === 'home'} onClick={() => setMode('home')} label="Home" theme={theme} />
+          <NavButton icon={<Clock size={18} />} active={mode === 'history'} onClick={() => setMode('history')} label="History" theme={theme} />
+          <NavButton icon={<Eye size={18} />} active={mode === 'visualizer'} onClick={() => setMode('visualizer')} label="Visualizer" theme={theme} />
+          <NavButton icon={<Target size={18} />} active={mode === 'mission'} onClick={() => setMode('mission')} label="Missions" theme={theme} />
+          <NavButton icon={<MessageSquare size={18} />} active={mode === 'talk'} onClick={() => setMode('talk')} label="Comms" theme={theme} />
+          
+          <div className="w-px h-6 bg-white/10 mx-2" />
+          
+          {/* Jump Buttons (only in history mode) */}
+          <AnimatePresence>
+            {mode === 'history' && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.8, width: 0 }}
+                animate={{ opacity: 1, scale: 1, width: 'auto' }}
+                exit={{ opacity: 0, scale: 0.8, width: 0 }}
+                className="flex items-center gap-1 overflow-hidden"
+              >
+                <div className="w-px h-6 bg-white/10 mx-1" />
+                <NavButton icon={<ArrowUp size={16} />} active={false} onClick={timelineState.jumpToStart} label="Past" theme={theme} />
+                <NavButton icon={<ArrowDown size={16} />} active={false} onClick={timelineState.jumpToEnd} label="Present" theme={theme} />
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <button
+             onClick={toggleTheme}
+             className={cn(
+               "p-2 rounded-xl transition-all hover:scale-110 group ml-2",
+               theme === 'futuristic' ? "text-cyan-400" : "text-amber-500"
+             )}
+          >
+            {theme === 'futuristic' ? <Sparkles size={18} /> : <Scroll size={18} />}
+          </button>
+
+          <div className="w-px h-6 bg-white/10 mx-2" />
+
+          <a
+            href={STARVORTEX_MAINFRAME_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={cn(
+              "px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-widest flex items-center gap-1.5 transition-all",
+              theme === 'futuristic'
+                ? "text-cyan-400/70 hover:text-cyan-300 hover:bg-cyan-500/10"
+                : "text-amber-300/70 hover:text-amber-200 hover:bg-amber-900/20"
+            )}
+            title="Return to StarVortexAI Mainframe"
+          >
+            <span className="hidden lg:inline">StarVortex</span>
+            <ExternalLink size={14} />
+          </a>
+
+          <div className="w-px h-6 bg-white/10 mx-1" />
+
+          {user ? (
+            <div className="flex items-center gap-3 pr-2">
+              <OptimizedImage 
+                src={user.photoURL || `https://image.pollinations.ai/prompt/Avatar%20of%20a%20mysterious%20human%20explorer%2C%20minimalist%2C%20stylized%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?seed=${user.uid}&width=100&height=100&model=flux`} 
+                alt="User" 
+                className={cn(
+                  "w-8 h-8 rounded-lg border",
+                  theme === 'futuristic' ? "border-cyan-500/50" : "border-amber-600/50"
+                 )}
+              />
+              <button 
+                onClick={logout}
+                className="p-2 rounded-xl text-red-400 hover:bg-red-500/20 transition-all"
+                title="Logout"
+              >
+                <LogOut size={18} />
+              </button>
             </div>
-            <AnimatePresence>
-              {isSidebarExpanded && (
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -20 }}
-                  className="whitespace-nowrap"
-                >
-                  <h1 className={cn(
-                    "text-xl font-black tracking-tighter leading-none",
-                    theme === 'futuristic' ? "text-white" : "text-amber-100 font-serif italic"
-                  )}>
-                    STORYTELLER
-                  </h1>
-                </motion.div>
+          ) : (
+            <button 
+              onClick={login}
+              className={cn(
+                "px-4 py-2 rounded-xl font-black text-[10px] uppercase tracking-widest flex items-center gap-2",
+                theme === 'futuristic' ? "bg-cyan-500 text-black shadow-[0_0_15px_rgba(6,182,212,0.5)]" : "bg-amber-600 text-white shadow-lg"
               )}
-            </AnimatePresence>
+            >
+              <LogIn size={16} />
+              <span>Login using Passport</span>
+            </button>
+          )}
+        </motion.nav>
+      </header>
+
+      {/* Main Layout Structure */}
+      <div className="flex flex-1 relative z-10 overflow-hidden">
+        {/* Fill Empty Spaces with Ambient Elements */}
+        <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
+          {/* Animated Background Rings */}
+          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[120vw] h-[120vw] opacity-5">
+            {[...Array(5)].map((_, i) => (
+              <motion.div
+                key={i}
+                animate={{ rotate: 360 }}
+                transition={{ duration: 20 + i * 10, repeat: Infinity, ease: "linear" }}
+                className={cn(
+                  "absolute inset-0 border rounded-full",
+                  theme === 'futuristic' ? "border-cyan-500" : "border-amber-600"
+                )}
+                style={{ scale: 0.2 + i * 0.2 }}
+              />
+            ))}
           </div>
 
-          {/* Navigation Links */}
-          <div className="px-3 py-12 flex flex-col gap-4">
-            <SidebarButton icon={<Home size={22} />} active={mode === 'home'} onClick={() => setMode('home')} label="Home" expanded={isSidebarExpanded} />
-            <SidebarButton icon={<Clock size={22} />} active={mode === 'history'} onClick={() => setMode('history')} label="Timeline" expanded={isSidebarExpanded} />
-            <SidebarButton icon={<Target size={22} />} active={mode === 'mission'} onClick={() => setMode('mission')} label="Missions" expanded={isSidebarExpanded} />
-            <SidebarButton icon={<MessageSquare size={22} />} active={mode === 'talk'} onClick={() => setMode('talk')} label="Comm-Link" expanded={isSidebarExpanded} />
-          </div>
+          {/* Corner Decals */}
+          <div className="absolute top-0 left-0 w-32 h-32 border-l-2 border-t-2 border-white/5 m-8" />
+          <div className="absolute top-0 right-0 w-32 h-32 border-r-2 border-t-2 border-white/5 m-8" />
+          <div className="absolute bottom-0 left-0 w-32 h-32 border-l-2 border-b-2 border-white/5 m-8" />
+          <div className="absolute bottom-0 right-0 w-32 h-32 border-r-2 border-b-2 border-white/5 m-8" />
 
-          <div className="flex-1" />
-
-          {/* User Profile / Auth */}
-          <div className="p-3 border-t border-white/5">
-            {user ? (
-              <div className="flex flex-col gap-2">
-                <div className={cn(
-                  "flex items-center gap-4 p-3 rounded-xl transition-all duration-300",
-                  theme === 'futuristic' ? "bg-cyan-500/10" : "bg-amber-900/20"
-                )}>
-                  <img 
-                    src={user.photoURL || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.uid}`} 
-                    alt="User" 
-                    className="w-10 h-10 rounded-full border-2 border-current"
-                  />
-                  <AnimatePresence>
-                    {isSidebarExpanded && (
-                      <motion.div
-                        initial={{ opacity: 0, x: -10 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        exit={{ opacity: 0, x: -10 }}
-                        className="flex-1 min-w-0"
-                      >
-                        <p className="text-xs font-bold truncate">{user.displayName}</p>
-                        <p className="text-[10px] opacity-50 truncate">{user.email}</p>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-                <SidebarButton 
-                  icon={<LogOut size={22} />} 
-                  active={false} 
-                  onClick={logout} 
-                  label="Sign Out" 
-                  expanded={isSidebarExpanded} 
+          {/* Left Side Decorative Widgets */}
+          <motion.div 
+            initial={{ opacity: 0, x: -50 }}
+            animate={{ opacity: 1, x: 0 }}
+            className="absolute top-32 left-8 flex flex-col gap-8 pointer-events-auto"
+          >
+            <div className={cn(
+              "p-4 rounded-xl border flex flex-col gap-2 backdrop-blur-md shadow-xl",
+              theme === 'futuristic' ? "bg-black/40 border-cyan-500/20" : "bg-[#1a140e]/40 border-amber-900/20"
+            )}>
+              <span className="text-[8px] uppercase tracking-widest opacity-40 font-bold">Temporal Sync</span>
+              <div className="flex items-center gap-2">
+                <div className={cn("w-2 h-2 rounded-full animate-pulse", theme === 'futuristic' ? "bg-cyan-500" : "bg-amber-500")} />
+                <span className="text-[10px] font-mono">ACTIVE-LINK</span>
+              </div>
+            </div>
+            <div className={cn(
+              "p-4 rounded-xl border flex flex-col gap-2 backdrop-blur-md shadow-xl",
+              theme === 'futuristic' ? "bg-black/40 border-cyan-500/20" : "bg-[#1a140e]/40 border-amber-900/20"
+            )}>
+              <span className="text-[8px] uppercase tracking-widest opacity-40 font-bold">Chronos Load</span>
+              <div className="w-24 h-1 bg-white/5 rounded-full overflow-hidden">
+                <motion.div 
+                  animate={{ width: ['20%', '80%', '40%', '90%'] }}
+                  transition={{ duration: 10, repeat: Infinity }}
+                  className={cn("h-full", theme === 'futuristic' ? "bg-cyan-500" : "bg-amber-600")} 
                 />
               </div>
-            ) : (
-              <SidebarButton 
-                icon={<LogIn size={22} />} 
-                active={false} 
-                onClick={login} 
-                label="Sign In" 
-                expanded={isSidebarExpanded} 
-              />
-            )}
-          </div>
+            </div>
+          </motion.div>
 
-          {/* Theme Toggle at Bottom */}
-          <div className="p-3 border-t border-white/5">
-            <button
-              onClick={toggleTheme}
+          {/* Right Side Widgets (Historical Flux) */}
+          <motion.div 
+            initial={{ opacity: 0, x: 50 }}
+            animate={{ opacity: 1, x: 0 }}
+            className="absolute top-32 right-8 flex flex-col items-end gap-8 pointer-events-auto"
+          >
+            <div className={cn(
+              "p-4 rounded-xl border flex flex-col items-end gap-2 backdrop-blur-md shadow-xl",
+              theme === 'futuristic' ? "bg-black/40 border-cyan-500/20" : "bg-[#1a140e]/40 border-amber-900/20"
+            )}>
+              <span className="text-[8px] uppercase tracking-widest opacity-40 font-bold">Flux Frequency</span>
+              <div className="flex items-center gap-1 opacity-20">
+                {[...Array(8)].map((_, i) => (
+                  <motion.div 
+                    key={i}
+                    animate={{ height: [4, 16, 4] }}
+                    transition={{ duration: 1, repeat: Infinity, delay: i * 0.15 }}
+                    className={cn("w-1", theme === 'futuristic' ? "bg-cyan-500" : "bg-amber-500")}
+                  />
+                ))}
+              </div>
+            </div>
+          </motion.div>
+        </div>
+
+        {/* Sidebar Navigation */}
+        <AnimatePresence mode="wait">
+          {!isTimelineMode ? (
+            <motion.aside
+              key="global-sidebar"
+              initial={{ x: -80, opacity: 0 }}
+              animate={{ x: 0, opacity: 1, width: isSidebarExpanded ? 240 : 80 }}
+              exit={{ x: -80, opacity: 0 }}
+              transition={{ type: "spring", damping: 20, stiffness: 100 }}
+              onMouseEnter={() => setIsSidebarExpanded(true)}
+              onMouseLeave={() => setIsSidebarExpanded(false)}
               className={cn(
-                "w-full flex items-center gap-4 p-4 rounded-xl transition-all duration-500 overflow-hidden group",
+                "h-screen sticky top-0 z-[60] flex flex-col transition-all duration-500 border-r overflow-hidden pt-24",
                 theme === 'futuristic' 
-                  ? "hover:bg-cyan-500/10 text-cyan-400" 
-                  : "hover:bg-amber-900/20 text-amber-500"
+                  ? "bg-black/40 border-cyan-500/10 backdrop-blur-xl" 
+                  : "bg-[#1a140e]/60 border-amber-900/20 backdrop-blur-md shadow-[10px_0_30px_rgba(0,0,0,0.3)]"
               )}
             >
-              <div className="shrink-0">
-                {theme === 'futuristic' ? <Sparkles size={20} /> : <Scroll size={20} />}
-              </div>
-              <AnimatePresence>
-                {isSidebarExpanded && (
-                  <motion.span
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -10 }}
-                    className="text-[10px] font-bold uppercase tracking-[0.2em] whitespace-nowrap"
-                  >
-                    {theme === 'futuristic' ? 'Ancient Era' : 'Modern Era'}
-                  </motion.span>
-                )}
-              </AnimatePresence>
-            </button>
-          </div>
-        </motion.aside>
+              {/* Navigation Links */}
+              <nav className="px-3 flex flex-col gap-4 flex-1">
+                <SidebarButton icon={<Home size={22} />} active={mode === 'home'} onClick={() => setMode('home')} label="Home" expanded={isSidebarExpanded} />
+                <SidebarButton icon={<Clock size={22} />} active={mode === 'history'} onClick={() => setMode('history')} label="Timeline" expanded={isSidebarExpanded} />
+                <SidebarButton icon={<Eye size={22} />} active={mode === 'visualizer'} onClick={() => setMode('visualizer')} label="Visualizer" expanded={isSidebarExpanded} />
+                <SidebarButton icon={<Target size={22} />} active={mode === 'mission'} onClick={() => setMode('mission')} label="Missions" expanded={isSidebarExpanded} />
+                <SidebarButton icon={<MessageSquare size={22} />} active={mode === 'talk'} onClick={() => setMode('talk')} label="Comm-Link" expanded={isSidebarExpanded} />
+              </nav>
+            </motion.aside>
+          ) : null}
+        </AnimatePresence>
 
         {/* Main Content Area */}
         <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden relative">
           <main 
-            className="flex-1 relative z-10 overflow-y-auto scroll-smooth"
+            className="flex-1 relative z-10 overflow-y-auto scroll-smooth pt-24"
             onScroll={handleScroll}
           >
             <AnimatePresence mode="wait">
@@ -445,65 +746,5 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         </div>
       </div>
     </div>
-  );
-};
-
-const SidebarButton: React.FC<{ 
-  icon: React.ReactNode; 
-  active: boolean; 
-  onClick: () => void; 
-  label: string;
-  expanded: boolean;
-}> = ({ icon, active, onClick, label, expanded }) => {
-  const { theme } = useApp();
-  return (
-    <motion.button
-      whileHover={{ scale: 1.02 }}
-      whileTap={{ scale: 0.98 }}
-      onClick={onClick}
-      className={cn(
-        "relative flex items-center gap-4 p-4 rounded-xl transition-all duration-300 group overflow-hidden mx-2",
-        active 
-          ? (theme === 'futuristic' ? "bg-cyan-500 text-black neon-glow" : "bg-amber-600 text-black shadow-lg")
-          : (theme === 'futuristic' ? "text-cyan-400/40 hover:text-cyan-400 hover:bg-cyan-500/5" : "text-amber-100/40 hover:text-amber-100 hover:bg-amber-900/10")
-      )}
-    >
-      {/* Rectangular Tab Indicator */}
-      {active && (
-        <motion.div
-          layoutId="sidebar-active-indicator"
-          className={cn(
-            "absolute left-0 top-0 bottom-0 w-1",
-            theme === 'futuristic' ? "bg-white" : "bg-amber-200"
-          )}
-        />
-      )}
-      
-      <div className="shrink-0 relative z-10">
-        {icon}
-      </div>
-      
-      <AnimatePresence>
-        {expanded && (
-          <motion.span
-            initial={{ opacity: 0, x: -10 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -10 }}
-            className="text-xs font-bold uppercase tracking-[0.2em] whitespace-nowrap relative z-10"
-          >
-            {label}
-          </motion.span>
-        )}
-      </AnimatePresence>
-
-      {!expanded && (
-        <span className={cn(
-          "absolute left-20 px-3 py-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-all duration-300 pointer-events-none whitespace-nowrap text-[10px] font-bold tracking-[0.2em] uppercase z-[100]",
-          theme === 'futuristic' ? "bg-cyan-500 text-black" : "bg-amber-800 text-white"
-        )}>
-          {label}
-        </span>
-      )}
-    </motion.button>
   );
 };

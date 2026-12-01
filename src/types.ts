@@ -1,6 +1,6 @@
 export type Theme = 'futuristic' | 'ancient';
 
-export type AppMode = 'home' | 'history' | 'talk' | 'museum' | 'mythology' | 'mission';
+export type AppMode = 'home' | 'history' | 'talk' | 'museum' | 'mythology' | 'mission' | 'visualizer';
 
 export type TimelinePeriod = 
   | 'Stone Age'
@@ -21,6 +21,7 @@ export interface Era {
   yearRange: string;
   imageUrl: string;
   heroImage: string;
+  iconName: string; // Lucide icon name
   gallery: { url: string; caption: string }[];
   facts: {
     dailyLife: string[];

@@ -5,14 +5,15 @@ import { TalkMode } from './components/TalkMode';
 import { MuseumMode } from './components/MuseumMode';
 import { MythologyMode } from './components/MythologyMode';
 import { MissionMode } from './components/MissionMode';
+import { VisualizerMode } from './components/VisualizerMode';
 import { LandingPage } from './components/LandingPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { cn } from './lib/utils';
 
 function AppContent() {
-  const { mode, user, loading, theme } = useApp();
+  const { mode, user, loading, isHandlingCallback, theme } = useApp();
 
-  if (loading) {
+  if (loading || isHandlingCallback) {
     return (
       <div className={cn(
         "min-h-screen flex items-center justify-center",
@@ -23,7 +24,9 @@ function AppContent() {
             "w-16 h-16 border-4 border-t-transparent rounded-full animate-spin",
             theme === 'futuristic' ? "border-cyan-500" : "border-amber-600"
           )} />
-          <p className="font-bold tracking-widest uppercase animate-pulse">Initializing Chronos...</p>
+          <p className="font-bold tracking-widest uppercase animate-pulse">
+            {isHandlingCallback ? 'Verifying StarVortex Passport...' : 'Initializing Chronos...'}
+          </p>
         </div>
       </div>
     );
@@ -41,6 +44,7 @@ function AppContent() {
       {mode === 'museum' && <MuseumMode />}
       {mode === 'mythology' && <MythologyMode />}
       {mode === 'mission' && <MissionMode />}
+      {mode === 'visualizer' && <VisualizerMode />}
     </Layout>
   );
 }

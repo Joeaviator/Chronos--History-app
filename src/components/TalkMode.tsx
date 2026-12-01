@@ -5,11 +5,12 @@ import { cn } from '../lib/utils';
 import { HISTORICAL_FIGURES } from '../constants';
 import { HistoricalFigure, TimelinePeriod, FigureCategory } from '../types';
 import { getHistoricalResponse } from '../services/gemini';
+import { OptimizedImage } from './OptimizedImage';
 import { Send, User, Bot, ArrowLeft, Sparkles, Brain, Shield, Heart, Zap } from 'lucide-react';
 
 const CATEGORIES: FigureCategory[] = ['Leader', 'Scientist', 'Thinker', 'Explorer', 'Artist', 'Warrior'];
 
-import { db, doc, updateDoc, increment } from '../firebase';
+import { db, doc, setDoc, increment } from '../firebase';
 
 export const TalkMode: React.FC = () => {
   const { theme, user } = useApp();
@@ -58,7 +59,7 @@ export const TalkMode: React.FC = () => {
       role: 'user' as const, 
       text: userMsg, 
       senderName: 'You', 
-      avatar: 'https://picsum.photos/seed/user/100/100' 
+      avatar: 'https://image.pollinations.ai/prompt/Portrait%20of%20a%20mysterious%20time%20traveler%2C%20hooded%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=100&height=100&model=flux' 
     };
     setMessages(prev => [...prev, newUserMessage]);
     setIsTyping(true);
@@ -66,9 +67,10 @@ export const TalkMode: React.FC = () => {
     // Track forecast generated
     if (user) {
       const progressRef = doc(db, 'users', user.uid, 'progress', 'data');
-      updateDoc(progressRef, {
+      setDoc(progressRef, {
+        uid: user.uid,
         forecasts_generated: increment(1)
-      }).catch(err => console.error("Error tracking forecast:", err));
+      }, { merge: true }).catch(err => console.error("Error tracking forecast:", err));
     }
 
     // Format history for Gemini
@@ -171,14 +173,13 @@ export const TalkMode: React.FC = () => {
                 )}
 
                 <div className="flex gap-6 items-center relative z-10">
-                  <img 
+                  <OptimizedImage 
                     src={figure.avatar} 
                     alt={figure.name} 
                     className={cn(
-                      "w-24 h-24 rounded-2xl object-cover border-2 visual-style transition-all duration-500 group-hover:scale-110",
+                      "w-24 h-24 rounded-2xl border-2 transition-all duration-500 group-hover:scale-110",
                       theme === 'futuristic' ? "border-cyan-400/30 group-hover:border-cyan-400" : "border-amber-900/30 group-hover:border-amber-600"
                     )}
-                    referrerPolicy="no-referrer"
                   />
                   <div>
                     <h3 className={cn(
@@ -312,16 +313,15 @@ export const TalkMode: React.FC = () => {
                     )}
                   >
                     <div className="flex gap-6 items-center mb-6">
-                      <img 
+                      <OptimizedImage 
                         src={figure.avatar} 
                         alt={figure.name} 
                         className={cn(
-                          "w-20 h-20 rounded-2xl object-cover border-2 visual-style",
+                          "w-20 h-20 rounded-2xl border-2",
                           activeFigureId === figure.id 
                             ? (theme === 'futuristic' ? "border-cyan-400 neon-glow" : "border-amber-500 torch-glow")
                             : "border-transparent opacity-60 group-hover:opacity-100"
                         )}
-                        referrerPolicy="no-referrer"
                       />
                       <div>
                         <h4 className={cn("font-black text-xl mb-1", theme === 'futuristic' ? "text-white" : "text-amber-100")}>
@@ -362,9 +362,9 @@ export const TalkMode: React.FC = () => {
           {/* Background Texture */}
           <div className="absolute inset-0 pointer-events-none opacity-5">
             {theme === 'futuristic' ? (
-              <div className="w-full h-full bg-[url('https://www.transparenttextures.com/patterns/grid-me.png')]" />
+              <div className="w-full h-full bg-[url('https://image.pollinations.ai/prompt/Subtle%20abstract%20digital%20grid%20pattern%2C%20black%20and%20white%2C%20seamless%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=500&height=500&model=flux')]" />
             ) : (
-              <div className="w-full h-full bg-[url('https://www.transparenttextures.com/patterns/old-map.png')]" />
+              <div className="w-full h-full bg-[url('https://image.pollinations.ai/prompt/Subtle%20abstract%20aged%20paper%20texture%2C%20parchment%2C%20seamless%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=500&height=500&model=flux')]" />
             )}
           </div>
 
@@ -372,14 +372,13 @@ export const TalkMode: React.FC = () => {
           <div className="sticky top-0 z-20 flex items-center justify-between mb-8 pb-4 border-b border-white/5">
             <div className="flex items-center gap-4">
               <div className="relative">
-                <img 
-                  src={activeFigure?.avatar} 
-                  alt={activeFigure?.name} 
+                <OptimizedImage 
+                  src={activeFigure?.avatar || ''} 
+                  alt={activeFigure?.name || ''} 
                   className={cn(
-                    "w-12 h-12 rounded-xl object-cover border visual-style",
+                    "w-12 h-12 rounded-xl border",
                     theme === 'futuristic' ? "border-cyan-500" : "border-amber-600"
                   )}
-                  referrerPolicy="no-referrer"
                 />
                 <div className="absolute -bottom-1 -right-1 w-3 h-3 rounded-full bg-green-500 border-2 border-black animate-pulse" />
               </div>
@@ -419,16 +418,15 @@ export const TalkMode: React.FC = () => {
               )}
             >
               <div className="flex-shrink-0">
-                <img 
+                <OptimizedImage 
                   src={msg.avatar} 
                   alt={msg.senderName} 
                   className={cn(
-                    "w-16 h-16 rounded-2xl object-cover border-2 shadow-2xl visual-style",
+                    "w-16 h-16 rounded-2xl border-2 shadow-2xl",
                     msg.role === 'user' 
                       ? (theme === 'futuristic' ? "border-purple-500" : "border-amber-900")
                       : (theme === 'futuristic' ? "border-cyan-500" : "border-amber-600")
                   )}
-                  referrerPolicy="no-referrer"
                 />
               </div>
               <div className="flex flex-col gap-2">
@@ -453,14 +451,13 @@ export const TalkMode: React.FC = () => {
           {isTyping && (
             <div className="flex gap-8 relative z-10">
               <div className="flex-shrink-0">
-                <img 
-                  src={activeFigure?.avatar} 
+                <OptimizedImage 
+                  src={activeFigure?.avatar || ''} 
                   alt="Typing..." 
                   className={cn(
-                    "w-16 h-16 rounded-2xl object-cover border-2 animate-pulse visual-style",
+                    "w-16 h-16 rounded-2xl border-2 animate-pulse",
                     theme === 'futuristic' ? "border-cyan-500" : "border-amber-600"
                   )}
-                  referrerPolicy="no-referrer"
                 />
               </div>
               <div className={cn(

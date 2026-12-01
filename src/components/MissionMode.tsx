@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { BookOpen, Eye, Zap, CheckCircle2, ChevronRight, ChevronLeft, Trophy, Info, AlertCircle, Target, RotateCcw } from 'lucide-react';
+import { OptimizedImage } from './OptimizedImage';
 import { Mission, MissionStep, UserProgress } from '../types';
 import { MISSIONS } from '../constants/missions';
 import { useApp } from './Layout';
 import { cn } from '../lib/utils';
-import { db, doc, getDoc, setDoc, updateDoc, increment, onSnapshot } from '../firebase';
+import { db, doc, setDoc, increment, arrayUnion, onSnapshot, handleFirestoreError, OperationType } from '../firebase';
 
 export const MissionMode: React.FC = () => {
   const { theme, user } = useApp();
@@ -21,26 +22,35 @@ export const MissionMode: React.FC = () => {
   useEffect(() => {
     if (!user) return;
 
+    const docPath = `users/${user.uid}/progress/data`;
     const progressRef = doc(db, 'users', user.uid, 'progress', 'data');
-    const unsubscribe = onSnapshot(progressRef, (doc) => {
-      if (doc.exists()) {
-        setUserProgress(doc.data() as UserProgress);
-      } else {
-        // Initialize progress if it doesn't exist
-        const initialProgress: UserProgress = {
-          uid: user.uid,
-          unlockedEras: ['Stone Age'],
-          completedMissions: [],
-          collectedArtifacts: [],
-          totalPoints: 0,
-          forecasts_generated: 0,
-          accuracy_score: 100,
-          timeline_events_tracked: 0,
-          active_simulations: 0
-        };
-        setDoc(progressRef, initialProgress);
+    const unsubscribe = onSnapshot(
+      progressRef,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          setUserProgress(snapshot.data() as UserProgress);
+        } else {
+          // Initialize progress if it doesn't exist
+          const initialProgress: UserProgress = {
+            uid: user.uid,
+            unlockedEras: ['Stone Age'],
+            completedMissions: [],
+            collectedArtifacts: [],
+            totalPoints: 0,
+            forecasts_generated: 0,
+            accuracy_score: 100,
+            timeline_events_tracked: 0,
+            active_simulations: 0
+          };
+          setDoc(progressRef, initialProgress, { merge: true }).catch((err) => {
+            console.error('Error initializing mission progress:', err);
+          });
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, docPath);
       }
-    });
+    );
 
     return () => unsubscribe();
   }, [user]);
@@ -107,9 +117,10 @@ export const MissionMode: React.FC = () => {
 
     if (user) {
       const progressRef = doc(db, 'users', user.uid, 'progress', 'data');
-      await updateDoc(progressRef, {
+      await setDoc(progressRef, {
+        uid: user.uid,
         active_simulations: increment(1)
-      });
+      }, { merge: true });
     }
   };
 
@@ -121,15 +132,18 @@ export const MissionMode: React.FC = () => {
       const isPerfect = currentStepId === 'complete-perfect' || currentStepId === 'v-complete-glory' || currentStepId === 's-complete';
       const missionScore = isPerfect ? 100 : 80;
       
-      const newAccuracy = userProgress 
-        ? (userProgress.accuracy_score * userProgress.completedMissions.length + missionScore) / (userProgress.completedMissions.length + 1)
+      const completedCount = userProgress?.completedMissions?.length ?? 0;
+      const prevAccuracy = userProgress?.accuracy_score ?? 100;
+      const newAccuracy = completedCount > 0
+        ? (prevAccuracy * completedCount + missionScore) / (completedCount + 1)
         : missionScore;
 
-      await updateDoc(progressRef, {
-        completedMissions: [...(userProgress?.completedMissions || []), currentMission.id],
+      await setDoc(progressRef, {
+        uid: user.uid,
+        completedMissions: arrayUnion(currentMission.id),
         totalPoints: increment(missionXp + currentMission.reward.xp),
         accuracy_score: Math.round(newAccuracy)
-      });
+      }, { merge: true });
 
       setSelectedMission(null);
       setCurrentStepId(null);
@@ -326,11 +340,10 @@ export const MissionMode: React.FC = () => {
                               )}
                             >
                               <div className="aspect-video rounded-2xl overflow-hidden border border-white/10">
-                                <img 
+                                <OptimizedImage 
                                   src={side.imageUrl} 
                                   alt={side.title} 
-                                  className="w-full h-full object-cover"
-                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full"
                                 />
                               </div>
                               <h5 className={cn(
@@ -397,10 +410,10 @@ export const MissionMode: React.FC = () => {
                               "w-12 h-12 rounded-full border-2 overflow-hidden",
                               theme === 'futuristic' ? "border-cyan-500" : "border-amber-600"
                             )}>
-                              <img 
-                                src={`https://picsum.photos/seed/${currentStep.characterHint.figureId}/100/100`} 
+                              <OptimizedImage 
+                                src={`https://image.pollinations.ai/prompt/Portrait%20of%20${currentStep.characterHint.figureId}%2C%20historical%20figure%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=200&height=200&model=flux`} 
                                 alt="Guide" 
-                                className="w-full h-full object-cover"
+                                className="w-full h-full"
                               />
                             </div>
                             <div>
@@ -427,11 +440,10 @@ export const MissionMode: React.FC = () => {
                           animate={{ opacity: 1, scale: 1 }}
                           className="relative group"
                         >
-                          <img 
+                          <OptimizedImage 
                             src={currentStep.imageUrl} 
                             alt={currentStep.title}
-                            className="w-full aspect-video object-cover rounded-3xl border-4 border-white/10 shadow-2xl"
-                            referrerPolicy="no-referrer"
+                            className="w-full aspect-video rounded-3xl border-4 border-white/10 shadow-2xl"
                           />
                           <div className="absolute inset-0 rounded-3xl bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
                         </motion.div>
@@ -449,11 +461,10 @@ export const MissionMode: React.FC = () => {
                                 theme === 'futuristic' ? "bg-cyan-500/5 border-cyan-500/20" : "bg-amber-900/10 border-amber-900/20"
                               )}
                             >
-                              <img 
+                              <OptimizedImage 
                                 src={item.imageUrl} 
                                 alt={item.name} 
-                                className="w-20 h-20 rounded-xl object-cover border-2 border-white/10"
-                                referrerPolicy="no-referrer"
+                                className="w-20 h-20 rounded-xl border-2 border-white/10"
                               />
                               <div>
                                 <h4 className={cn(

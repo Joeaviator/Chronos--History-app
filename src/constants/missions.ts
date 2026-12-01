@@ -18,7 +18,7 @@ export const MISSIONS: Mission[] = [
         type: 'intro',
         title: 'Arrival at the Castrum',
         content: 'The year is 52 BCE. You stand at the gates of a Roman fortified camp (Castrum) in Gaul. The air is thick with the smell of woodsmoke and leather. General Julius Caesar is preparing for the Siege of Alesia. You are a new recruit, a "tiro". Before you can join the ranks, you must prove you know your gear, your role, and your commander\'s strategy.',
-        imageUrl: 'https://images.unsplash.com/photo-1552832230-c0197dd311b5?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20Roman%20fortified%20camp%20at%20dusk%2C%20tents%2C%20soldiers%2C%20smoke%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         characterHint: {
           figureId: 'caesar',
           text: 'Welcome, tiro. Rome was not built in a day, and neither is a soldier. Pay attention to the details—they are the difference between a triumph and a tragedy.'
@@ -30,20 +30,20 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'Life in the Castrum',
         content: 'A Roman camp was a city on the move. Every night, the legionaries would dig a trench and build a wooden wall (palisade). \n\nInside, everything was orderly. You lived in a **Contubernium**—a tent shared with 7 other men. You ate, slept, and fought together. Your primary ration was grain, which you had to grind yourself into flour to make bread or porridge (puls).',
-        imageUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Interior%20of%20a%20Roman%20military%20tent%2C%208%20leather%20cots%2C%20orderly%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         items: [
           {
             id: 'tent',
             name: 'Contubernium Tent',
             description: 'Leather tent for 8 soldiers.',
-            imageUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=400',
+            imageUrl: 'https://image.pollinations.ai/prompt/Roman%20military%20leather%20tent%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=400&model=flux',
             function: 'Housing and unit cohesion.'
           },
           {
             id: 'millstone',
             name: 'Hand Mill',
             description: 'Portable stone for grinding grain.',
-            imageUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=400',
+            imageUrl: 'https://image.pollinations.ai/prompt/Roman%20hand%20mill%20stone%20for%20grain%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=400&model=flux',
             function: 'Preparing daily rations.'
           }
         ],
@@ -74,12 +74,12 @@ export const MISSIONS: Mission[] = [
           left: {
             title: 'The Soldier\'s Pulse',
             content: 'A thick porridge of wheat or barley, flavored with salt and occasionally lard or vegetables. High in complex carbs for long marches.',
-            imageUrl: 'https://images.unsplash.com/photo-1598511757337-fe2cad973752?q=80&w=600'
+            imageUrl: 'https://image.pollinations.ai/prompt/Roman%20legionary%20pulse%20porridge%20in%20a%20wooden%20bowl%2C%20simple%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=600&height=600&model=flux'
           },
           right: {
             title: 'The Senator\'s Banquet',
             content: 'Multi-course meals featuring exotic meats (dormice, peacock), garum (fermented fish sauce), and honey-sweetened wine.',
-            imageUrl: 'https://images.unsplash.com/photo-1541140134513-85a161dc4a00?q=80&w=600'
+            imageUrl: 'https://image.pollinations.ai/prompt/Exotic%20Roman%20senatorial%20banquet%2C%20many%20dishes%2C%20luxury%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=600&height=600&model=flux'
           }
         },
         xpValue: 200
@@ -89,7 +89,7 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'Ranks and Discipline',
         content: 'The Legion is built on hierarchy. At the top is the **Legatus** (General). Below him are the **Tribunes**. But the backbone of the army is the **Centurion**, who leads a century of 80 men. \n\nDiscipline is enforced by the **Optio** (the Centurion\'s second-in-command) and the **Signifer** (the standard-bearer). To lose the standard is the greatest shame a legion can suffer.',
-        imageUrl: 'https://images.unsplash.com/photo-1552832230-c0197dd311b5?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Roman%20Centurion%20holding%20a%20vine%20staff%2C%20commanding%20soldiers%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         xpValue: 100
       },
       {
@@ -113,7 +113,7 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'The Marching Pack',
         content: 'Romans were called "Caesar\'s Mules" because they carried everything on their backs. A full pack weighed over 30kg (66 lbs). \n\nIt included a furca (marching pole), loculus (satchel), tools for digging, and 15 days of rations. This allowed the Roman army to move faster and further than any enemy, as they didn\'t rely on slow supply wagons.',
-        imageUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Roman%20legionary%20carrying%20a%20heavy%20marching%20pack%20on%20a%20pole%2C%20dusty%20road%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         xpValue: 100
       },
       {
@@ -141,12 +141,12 @@ export const MISSIONS: Mission[] = [
           left: {
             title: 'The Contubernium',
             content: 'A leather tent shared by 8 men. Cramped, smoky, and smelling of leather and sweat. Cohesion was built here.',
-            imageUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=600'
+            imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20interior%20of%20a%20crowded%20Roman%20leather%20tent%2C%20soldiers%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=600&height=600&model=flux'
           },
           right: {
             title: 'The Roman Villa',
             content: 'A luxurious home with an atrium, peristyle garden, and underfloor heating (hypocaust). A sanctuary of peace.',
-            imageUrl: 'https://images.unsplash.com/photo-1552832230-c0197dd311b5?q=80&w=600'
+            imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20sumptuous%20Roman%20villa%20atrium%20with%20pool%20and%20garden%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=600&height=600&model=flux'
           }
         },
         xpValue: 200
@@ -213,13 +213,13 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'The Iron Skin: Torso Protection',
         content: 'A legionary\'s armor was a masterpiece of modular design. The **Lorica Segmentata** is the most famous. It consists of iron strips fastened to internal leather straps. \n\nWhy segments? Because they allow the soldier to bend and twist while remaining protected. A solid breastplate would be too stiff for the long marches and chaotic close-quarters combat of the Roman infantry.',
-        imageUrl: 'https://images.unsplash.com/photo-1599733594230-6b823276abcc?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Highly%20detailed%20Roman%20Lorica%20Segmentata%20armor%20on%20a%20stand%2C%20shiny%20iron%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         items: [
           {
             id: 'lorica-seg',
             name: 'Lorica Segmentata',
             description: 'Segmented plate armor.',
-            imageUrl: 'https://images.unsplash.com/photo-1599733594230-6b823276abcc?q=80&w=400',
+            imageUrl: 'https://image.pollinations.ai/prompt/Roman%20Lorica%20Segmentata%20armor%20plates%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=400&model=flux',
             function: 'Provides maximum protection for the torso while maintaining flexibility.'
           }
         ],
@@ -246,13 +246,13 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'The Galea: Protecting the Mind',
         content: 'The Roman helmet, or **Galea**, evolved over centuries. By the time of Caesar, it featured large cheek pieces (paragnathides) and a broad neck guard. \n\nNotice the lack of a full face mask. Romans prioritized visibility and the ability to hear commands over total facial protection. The "brow ridge" was added to deflect overhead sword blows from Gallic warriors.',
-        imageUrl: 'https://images.unsplash.com/photo-1585032226651-759b368d7246?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20close%20up%20of%20a%20Roman%20Galea%20helmet%2C%20bronze%20and%20iron%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         items: [
           {
             id: 'galea-imperial',
             name: 'Imperial Gallic Galea',
             description: 'Iron helmet with bronze fittings.',
-            imageUrl: 'https://images.unsplash.com/photo-1585032226651-759b368d7246?q=80&w=400',
+            imageUrl: 'https://image.pollinations.ai/prompt/Roman%20Galea%20helmet%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=400&model=flux',
             function: 'Protects the skull, neck, and cheeks while allowing clear sight and sound.'
           }
         ],
@@ -279,13 +279,13 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'The Gladius: The Sword that Conquered the World',
         content: 'The **Gladius Hispaniensis** was a short sword designed primarily for stabbing. In the tight "Scutum" formation, there was no room to swing a long sword. \n\nA Roman would hide behind his shield and deliver quick, lethal thrusts to the enemy\'s abdomen or throat. It was efficient, brutal, and terrifyingly effective.',
-        imageUrl: 'https://images.unsplash.com/photo-1590001158193-79030c7d3dd6?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20close%20up%20of%20a%20Roman%20Gladius%20sword%2C%20wooden%20hilt%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         items: [
           {
             id: 'gladius',
             name: 'Gladius',
             description: 'Short, double-edged stabbing sword.',
-            imageUrl: 'https://images.unsplash.com/photo-1590001158193-79030c7d3dd6?q=80&w=400',
+            imageUrl: 'https://image.pollinations.ai/prompt/Roman%20Gladius%20sword%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=400&model=flux',
             function: 'Close-quarters stabbing weapon used in formation.'
           }
         ],
@@ -322,13 +322,13 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'The Pilum: The Shield-Breaker',
         content: 'Before the swords came out, the Romans threw the **Pilum**. This heavy javelin had a unique design: a long, thin iron neck that would bend upon impact. \n\nIf it hit an enemy shield, it would stick and bend, making the shield impossible to use and heavy to carry. The enemy would be forced to drop their shield right as the Roman line charged.',
-        imageUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20Roman%20soldiers%20throwing%20pila%20javelins%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         items: [
           {
             id: 'pilum-item',
             name: 'Pilum',
             description: 'Heavy javelin with a soft iron neck.',
-            imageUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=400',
+            imageUrl: 'https://image.pollinations.ai/prompt/Roman%20Pilum%20javelin%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=400&model=flux',
             function: 'Disables enemy shields and disrupts formations before contact.'
           }
         ],
@@ -355,13 +355,13 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'The Scutum: The Mobile Wall',
         content: 'The **Scutum** was a large, curved rectangular shield made of three layers of wood glued together. It was covered in leather and reinforced with a metal boss in the center. \n\nIt provided almost total body coverage. When soldiers stood side-by-side, they created an impenetrable wall of wood and iron.',
-        imageUrl: 'https://images.unsplash.com/photo-1552832230-c0197dd311b5?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20Roman%20soldiers%20holding%20large%20rectangular%20Scutum%20shields%2C%20shield%20wall%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         items: [
           {
             id: 'scutum-item',
             name: 'Scutum',
             description: 'Large semi-cylindrical shield.',
-            imageUrl: 'https://images.unsplash.com/photo-1552832230-c0197dd311b5?q=80&w=400',
+            imageUrl: 'https://image.pollinations.ai/prompt/Roman%20Scutum%20shield%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=400&model=flux',
             function: 'Primary defense and tool for the Testudo formation.'
           }
         ],
@@ -418,7 +418,7 @@ export const MISSIONS: Mission[] = [
         type: 'complete',
         title: 'Triumph of the Legion',
         content: 'Alesia has fallen. Vercingetorix has surrendered. You have survived the campaign and proven yourself a true Roman Legionary. Caesar himself has noted your bravery in his commentaries. \n\nYou have earned the **Eagle of the Legion** badge and 1500 XP!',
-        imageUrl: 'https://images.unsplash.com/photo-1552832230-c0197dd311b5?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20Roman%20triumph%2C%20eagle%20standard%2C%20victory%20celebration%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         xpValue: 500
       },
       {
@@ -426,7 +426,7 @@ export const MISSIONS: Mission[] = [
         type: 'complete',
         title: 'A Hard-Won Victory',
         content: 'The battle is over, but your equipment is ruined and you are wounded. You have much to learn about the discipline of the Legion. Still, Rome is victorious. \n\nYou have earned 800 XP.',
-        imageUrl: 'https://images.unsplash.com/photo-1552832230-c0197dd311b5?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20battered%20Roman%20centurion%20after%20battle%2C%20sunset%2C%20somber%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         xpValue: 200
       }
     ]
@@ -448,7 +448,7 @@ export const MISSIONS: Mission[] = [
         type: 'intro',
         title: 'The Fjord of Destiny',
         content: 'The winter ice is melting. The Jarl has called for a "Viking"—a raid across the whale-road to the rich lands of the West. You are a "Drengr", a warrior seeking glory. But before you can pull an oar, you must understand the vessel that makes our people the masters of the sea: the Longship.',
-        imageUrl: 'https://images.unsplash.com/photo-1533154683836-84ea7a0bc310?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20Viking%20longship%20in%20a%20fjord%20at%20dawn%2C%20mountains%2C%20mist%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         characterHint: {
           figureId: 'joan-of-arc',
           text: 'The sea is a cruel mistress, Drengr. Trust in your craft and your brothers. The Northmen do not fear the storm—they ride it.'
@@ -460,13 +460,13 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'The Backbone: The Keel',
         content: 'The secret of the longship is its **Keel**. Carved from a single, massive oak tree, it is the spine of the ship. \n\nUnlike the heavy, deep keels of the Mediterranean, the Viking keel is shallow. This allows the ship to sail up rivers and land directly on beaches, catching the enemy by surprise.',
-        imageUrl: 'https://images.unsplash.com/photo-1533154683836-84ea7a0bc310?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Extreme%20close%20up%20of%20a%20Viking%20longship%20keel%20carved%20from%20oak%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         items: [
           {
             id: 'v-keel-item',
             name: 'Oak Keel',
             description: 'Single-piece oak beam.',
-            imageUrl: 'https://images.unsplash.com/photo-1533154683836-84ea7a0bc310?q=80&w=400',
+            imageUrl: 'https://image.pollinations.ai/prompt/Viking%20oak%20keel%20beam%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=400&model=flux',
             function: 'Provides structural strength and shallow-water capability.'
           }
         ],
@@ -497,12 +497,12 @@ export const MISSIONS: Mission[] = [
           left: {
             title: 'The Drengr',
             content: 'A full-time warrior seeking glory and gold. His life is defined by the ship and the shield-wall.',
-            imageUrl: 'https://images.unsplash.com/photo-1533154683836-84ea7a0bc310?q=80&w=600'
+            imageUrl: 'https://image.pollinations.ai/prompt/Portrait%20of%20a%20fierce%20Viking%20warrior%2C%20Drengr%2C%20tattoos%2C%20leather%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=600&height=600&model=flux'
           },
           right: {
             title: 'The Bondr',
             content: 'A free farmer who owns land. He grows barley, raises sheep, and is the backbone of Norse society.',
-            imageUrl: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?q=80&w=600'
+            imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20Viking%20farmer%2C%20Bondr%2C%20fields%2C%20farmstead%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=600&height=600&model=flux'
           }
         },
         xpValue: 200
@@ -512,7 +512,7 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'The Clinker Hull',
         content: 'Viking ships use "Clinker" construction. The planks overlap like scales on a fish and are fastened with iron rivets. \n\nThis makes the hull incredibly flexible. When a longship hits a massive Atlantic wave, it doesn\'t break—it twists and moves with the water. It is a living thing.',
-        imageUrl: 'https://images.unsplash.com/photo-1533154683836-84ea7a0bc310?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Extreme%20close%20up%20of%20a%20Viking%20longship%20clinker%20hull%2C%20overlapping%20planks%2C%20rivets%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         xpValue: 100
       },
       {
@@ -536,7 +536,7 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'Navigation: The Sunstone',
         content: 'How do we find our way across the open ocean without a compass? We use the **Sunstone** (Iceland Spar). \n\nEven on a cloudy day, this crystal can detect the polarization of sunlight, allowing us to find the sun\'s position and stay on course. We also watch the flight of birds and the color of the water.',
-        imageUrl: 'https://images.unsplash.com/photo-1533154683836-84ea7a0bc310?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/A%20Viking%20navigator%20holding%20up%20a%20Sunstone%20crystal%20to%20the%20cloudy%20sky%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         xpValue: 100
       },
       {
@@ -586,13 +586,13 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'The Viking Arsenal',
         content: 'A Viking warrior relies on his **Axe** and his **Shield**. The axe is light and can be used to hook an enemy\'s shield, pulling it away to expose their neck. \n\nThe shield is made of light lime-wood. It is designed to be sacrificial—it\'s better for the shield to break than your arm.',
-        imageUrl: 'https://images.unsplash.com/photo-1533154683836-84ea7a0bc310?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20close%20up%20of%20a%20Viking%20bearded%20axe%20and%20round%20wooden%20shield%2C%20battle%20worn%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         items: [
           {
             id: 'v-axe',
             name: 'Bearded Axe',
             description: 'Axe with an elongated lower edge.',
-            imageUrl: 'https://images.unsplash.com/photo-1533154683836-84ea7a0bc310?q=80&w=400',
+            imageUrl: 'https://image.pollinations.ai/prompt/Viking%20bearded%20axe%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=400&model=flux',
             function: 'Hooking shields and delivering devastating blows.'
           }
         ],
@@ -619,7 +619,7 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'The Berserker Spirit',
         content: 'Some warriors, the **Berserkers**, fight with a terrifying fury. They are said to be possessed by the spirit of the bear or the wolf. They ignore pain and strike with inhuman strength. \n\nWhile effective, they are unpredictable and can be a danger to their own side if not controlled.',
-        imageUrl: 'https://images.unsplash.com/photo-1533154683836-84ea7a0bc310?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20portrait%20of%20a%20Viking%20Berserker%20warrior%2C%20animal%20skins%2C%20fury%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         xpValue: 100
       },
       {
@@ -668,7 +668,7 @@ export const MISSIONS: Mission[] = [
         type: 'complete',
         title: 'Glory of the North',
         content: 'You return to the fjord a hero. Your ship is heavy with silver and your name will be sung in the mead-halls for generations. \n\nYou have earned the **Sea-Wolf of the North** badge and 2000 XP!',
-        imageUrl: 'https://images.unsplash.com/photo-1533154683836-84ea7a0bc310?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20Viking%20victory%20celebration%20in%20a%20meadhall%2C%20treasure%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         xpValue: 500
       },
       {
@@ -676,7 +676,7 @@ export const MISSIONS: Mission[] = [
         type: 'complete',
         title: 'A Costly Raid',
         content: 'You returned with the gold, but half your brothers are in Valhalla. The Jarl is pleased with the wealth, but the cost was high. \n\nYou have earned 1200 XP.',
-        imageUrl: 'https://images.unsplash.com/photo-1533154683836-84ea7a0bc310?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20somber%20Viking%20ship%20return%2C%20battle%20damage%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         xpValue: 200
       }
     ]
@@ -698,7 +698,7 @@ export const MISSIONS: Mission[] = [
         type: 'intro',
         title: 'The Dawn of Humanity',
         content: 'The year is 30,000 BCE. The ice sheets are retreating, but the nights are still freezing. You are a member of a small tribe of hunter-gatherers. To survive, you must master the environment, understand the animals, and keep the fire burning. Your journey starts here, at the mouth of the Great Cave.',
-        imageUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20Stone%20Age%20tribe%20outside%20a%20large%20cave%20mouth%2C%20ancient%20landscape%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         xpValue: 50
       },
       {
@@ -706,13 +706,13 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'The Gift of Fire',
         content: 'Fire is life. It provides warmth, protection from predators, and a way to cook food. In the Stone Age, we use two main methods: percussion (striking flint against pyrite) or friction (the hand drill). \n\nCooking food was a turning point for humanity—it made nutrients easier to absorb and allowed our brains to grow larger.',
-        imageUrl: 'https://images.unsplash.com/photo-1501503060443-ef4119f63baa?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20close%20up%20of%20a%20Stone%20Age%20fire%20starting%2C%20sparks%2C%20hand%20drill%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         items: [
           {
             id: 'flint-steel',
             name: 'Flint and Pyrite',
             description: 'Stones used to create sparks.',
-            imageUrl: 'https://images.unsplash.com/photo-1501503060443-ef4119f63baa?q=80&w=400',
+            imageUrl: 'https://image.pollinations.ai/prompt/Stone%20Age%20flint%20and%20pyrite%20stones%20for%20fire%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=400&model=flux',
             function: 'Creating fire through percussion.'
           }
         ],
@@ -743,12 +743,12 @@ export const MISSIONS: Mission[] = [
           left: {
             title: 'The Cave',
             content: 'Natural protection from wind and rain. Cool in summer, but can be damp and hard to heat.',
-            imageUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=600'
+            imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20interior%20of%20a%20Stone%20Age%20cave%2C%20cave%20paintings%2C%20fire%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=600&height=600&model=flux'
           },
           right: {
             title: 'The Mammoth-Bone Hut',
             content: 'Built in open plains using bones for structure and hides for walls. Portable and surprisingly warm.',
-            imageUrl: 'https://images.unsplash.com/photo-1501503060443-ef4119f63baa?q=80&w=600'
+            imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20Stone%20Age%20mammoth%20bone%20hut%2C%20snowy%20plains%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=600&height=600&model=flux'
           }
         },
         xpValue: 200
@@ -758,7 +758,7 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'The Forager\'s Feast',
         content: 'We don\'t just eat meat. 70% of our diet comes from gathering: nuts, berries, roots, and even insects. \n\nMeat is a high-energy prize, but it\'s dangerous to get. We use every part of the animal—the skin for clothes, the bones for tools, and the fat for fuel.',
-        imageUrl: 'https://images.unsplash.com/photo-1501503060443-ef4119f63baa?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20Stone%20Age%20foraging%2C%20berries%2C%20nuts%2C%20wild%20plants%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         xpValue: 100
       },
       {
@@ -781,13 +781,13 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'Dressing for the Ice',
         content: 'Clothing is our second skin. We use animal hides, but they must be treated. We scrape the fat off with stone tools and "tan" them using brains or smoke to keep them soft and waterproof. \n\nWe use bone needles to sew multiple layers, creating the first tailored clothing in history.',
-        imageUrl: 'https://images.unsplash.com/photo-1501503060443-ef4119f63baa?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20Stone%20Age%20clothing%20being%20made%2C%20needles%2C%20hides%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         items: [
           {
             id: 'bone-needle',
             name: 'Bone Needle',
             description: 'A thin, sharp tool made from bird bone.',
-            imageUrl: 'https://images.unsplash.com/photo-1501503060443-ef4119f63baa?q=80&w=400',
+            imageUrl: 'https://image.pollinations.ai/prompt/Stone%20Age%20bone%20needle%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=400&model=flux',
             function: 'Sewing hides together for warmth.'
           }
         ],
@@ -798,7 +798,7 @@ export const MISSIONS: Mission[] = [
         type: 'complete',
         title: 'Survivor of the Dawn',
         content: 'You have mastered the basics of Paleolithic life. You can make fire, find food, and build a home. Your tribe is strong because of your knowledge. \n\nYou have earned the **First Fire-Bringer** badge!',
-        imageUrl: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=1200',
+        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20Stone%20Age%20tribe%20sitting%20around%20a%20fire%20at%20dawn%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
         xpValue: 300
       }
     ]

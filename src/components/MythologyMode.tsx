@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useApp } from './Layout';
 import { cn } from '../lib/utils';
 import { MYTHOLOGY_MISSIONS, GOD_PARENTS } from '../constants';
+import { OptimizedImage } from './OptimizedImage';
 import { 
   Sword, Shield, Zap, Waves, Brain, X, CheckCircle2, Rocket, ArrowLeft, Sparkles, 
   Crown, Leaf, Sun, Moon, Heart, Flame, Send, GlassWater, Info, AlertCircle, HelpCircle
@@ -313,11 +314,10 @@ export const MythologyMode: React.FC = () => {
             >
               {/* Themed Background Image */}
               <div className="absolute inset-0 z-0">
-                <img 
-                  src={`https://picsum.photos/seed/${activeMission.id}-bg/1200/800`} 
+                <OptimizedImage 
+                  src={`https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20mythological%20setting%2C%20${activeMission.id}%2C%20divine%20aura%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1200&height=800&model=flux`} 
                   alt="" 
-                  className="w-full h-full object-cover opacity-20 visual-style"
-                  referrerPolicy="no-referrer"
+                  className="w-full h-full opacity-20"
                 />
                 <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/40 to-black/80" />
               </div>

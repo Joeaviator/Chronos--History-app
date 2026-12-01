@@ -2,7 +2,8 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { useApp } from './Layout';
 import { cn } from '../lib/utils';
-import { Clock, MessageSquare, Sparkles } from 'lucide-react';
+import { OptimizedImage } from './OptimizedImage';
+import { Clock, MessageSquare, Sparkles, Eye } from 'lucide-react';
 
 export const Home: React.FC = () => {
   const { theme, setMode } = useApp();
@@ -11,11 +12,10 @@ export const Home: React.FC = () => {
     <div className="min-h-full flex flex-col items-center py-20 px-6 text-center relative overflow-x-hidden">
       {/* Decorative Background Elements */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        <img 
-          src={theme === 'futuristic' ? "https://picsum.photos/seed/cyber/1920/1080" : "https://picsum.photos/seed/ancient/1920/1080"} 
+        <OptimizedImage 
+          src={theme === 'futuristic' ? "https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20futuristic%20digital%20landscape%2C%20neon%20grids%2C%20stars%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux" : "https://image.pollinations.ai/prompt/Cinematic%20view%20of%20an%20ancient%20stone%20temple%20ruins%2C%20overgrown%20vines%2C%20sunset%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux"} 
           alt="" 
-          className="absolute inset-0 w-full h-full object-cover opacity-10 visual-style scale-110"
-          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full opacity-10 scale-110"
         />
         {theme === 'futuristic' ? (
           <div className="absolute inset-0">
@@ -130,12 +130,18 @@ export const Home: React.FC = () => {
             : "Listen closely to the whispers of the ancients. The stone remembers what the wind has forgotten."}
         </motion.p>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full max-w-5xl mx-auto mb-20">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 w-full max-w-6xl mx-auto mb-20">
           <ModeCard 
             title="Timeline" 
             desc="Scroll through the ages. Explore pivotal eras from the Stone Age to the Contemporary Era." 
             onClick={() => setMode('history')} 
             icon={<Clock size={32} />}
+          />
+          <ModeCard 
+            title="Visualizer" 
+            desc="Witness deep historical moments through AI-generated immersive scenes." 
+            onClick={() => setMode('visualizer')} 
+            icon={<Eye size={32} />}
           />
           <ModeCard 
             title="Comm-Link" 

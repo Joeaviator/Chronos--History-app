@@ -1,27 +1,50 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged, User } from 'firebase/auth';
-import { initializeFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, getDocs, getDocFromServer, increment } from 'firebase/firestore';
-import firebaseConfigData from '../firebase-applet-config.json';
+import { initializeApp, getApp, getApps } from 'firebase/app';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+  signInWithCustomToken,
+  getRedirectResult,
+  setPersistence,
+  browserLocalPersistence,
+  signOut,
+  onAuthStateChanged,
+  User
+} from 'firebase/auth';
+import {
+  initializeFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  collection,
+  query,
+  where,
+  onSnapshot,
+  getDocs,
+  getDocFromServer,
+  increment,
+  arrayUnion,
+  serverTimestamp
+} from 'firebase/firestore';
+import firebaseConfig from '../firebase-applet-config.json';
 
-// Use environment variables if available, otherwise fallback to config file
-const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || firebaseConfigData.apiKey,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || firebaseConfigData.authDomain,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || firebaseConfigData.projectId,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || firebaseConfigData.storageBucket,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || firebaseConfigData.messagingSenderId,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || firebaseConfigData.appId,
-  firestoreDatabaseId: import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID || (firebaseConfigData as any).firestoreDatabaseId
-};
-
-const app = initializeApp(firebaseConfig);
+const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
+export const db = initializeFirestore(
+  app,
+  {
+    experimentalAutoDetectLongPolling: true,
+  },
+  firebaseConfig.firestoreDatabaseId
+);
 export const auth = getAuth(app);
 
-// Initialize Firestore with specific database ID and settings
-const databaseId = firebaseConfig.firestoreDatabaseId;
-export const db = initializeFirestore(app, {
-  experimentalAutoDetectLongPolling: true
-}, databaseId && databaseId !== '(default)' ? databaseId : undefined);
+// Explicitly persist Passport/Firebase Auth session across page refreshes
+export const authPersistenceReady = setPersistence(auth, browserLocalPersistence).catch((error) => {
+  console.error('Failed to set Firebase auth persistence:', error);
+});
 
 export const googleProvider = new GoogleAuthProvider();
 
@@ -81,18 +104,39 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
 async function testConnection() {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
-    console.log("Firebase connection successful.");
+    console.log('Firebase connection successful.');
   } catch (error) {
     if (error instanceof Error) {
       if (error.message.includes('the client is offline')) {
-        console.error("Firebase Connection Error: The client is offline. This usually means the Project ID or API Key in firebase-applet-config.json is incorrect, or Firestore has not been enabled in the Firebase Console.");
-      } else {
-        console.error("Firebase Connection Error:", error.message);
+        console.error('Firebase Connection Error: The client is offline. Verify Project ID, API Key, and Firestore Database ID.');
       }
     }
   }
 }
 testConnection();
 
-export { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, getDocs, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged, increment, firebaseConfig };
+export {
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  collection,
+  query,
+  where,
+  onSnapshot,
+  getDocs,
+  signInWithPopup,
+  signInWithRedirect,
+  signInWithCustomToken,
+  getRedirectResult,
+  setPersistence,
+  browserLocalPersistence,
+  signOut,
+  onAuthStateChanged,
+  increment,
+  arrayUnion,
+  serverTimestamp,
+  firebaseConfig
+};
 export type { User };

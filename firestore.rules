@@ -1,115 +1,96 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // ===============================================================
-    // Assumed Data Model
-    // ===============================================================
-    //
-    // Collection: users
-    // Document ID: {userId} (UID from Auth)
-    // Fields:
-    //   - uid: string (required) - User's unique ID
-    //   - displayName: string (optional) - User's name
-    //   - email: string (required) - User's email
-    //   - photoURL: string (optional) - Profile pic URL
-    //   - createdAt: timestamp (required) - Creation time
-    //   - lastLogin: timestamp (optional) - Last login time
-    //   - role: string (required) - 'user' or 'admin'
-    //   - appsUsed: list (optional) - List of apps used in ecosystem
-    //
-    // Collection: users/{userId}/progress
-    // Document ID: data
-    // Fields:
-    //   - uid: string (required) - Reference to user
-    //   - unlockedEras: list (required) - List of era IDs
-    //   - completedMissions: list (required) - List of mission IDs
-    //   - collectedArtifacts: list (required) - List of artifact IDs
-    //   - totalPoints: number (required) - Points earned
-    //
-    // ===============================================================
+    
+    // Default deny all access
+    match /{document=**} {
+      allow read, write: if false;
+    }
 
     // ===============================================================
     // Helper Functions
     // ===============================================================
     
-    function isAuthenticated() {
+    function isSignedIn() {
       return request.auth != null;
     }
 
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
     function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+      return isSignedIn() && request.auth.uid == userId;
     }
 
     function isAdmin() {
-      return isAuthenticated() &&
-        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
-          (request.auth.token.email == "incognitoa350900ulr@gmail.com" && request.auth.token.email_verified == true));
+      return isVerified() && (
+        request.auth.token.email == "incognitoa350900ulr@gmail.com" ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+      );
     }
 
-    function isValidEmail(email) {
-      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    function incoming() {
+      return request.resource.data;
     }
 
-    function hasOnlyAllowedFields(fields) {
-      return request.resource.data.keys().hasOnly(fields);
-    }
-
-    // ===============================================================
-    // Domain Validators
-    // ===============================================================
-
-    function isValidUser(data) {
-      return hasOnlyAllowedFields(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'lastLogin', 'role', 'appsUsed']) &&
-             data.uid == request.auth.uid &&
-             data.email is string && isValidEmail(data.email) &&
-             data.role in ['user', 'admin'] &&
-             data.createdAt is timestamp &&
-             (!('appsUsed' in data) || data.appsUsed is list);
-    }
-
-    function isValidProgress(data) {
-      return hasOnlyAllowedFields(['uid', 'unlockedEras', 'completedMissions', 'collectedArtifacts', 'totalPoints']) &&
-             data.uid == request.auth.uid &&
-             data.unlockedEras is list &&
-             data.completedMissions is list &&
-             data.collectedArtifacts is list &&
-             data.totalPoints is number && data.totalPoints >= 0;
+    function existing() {
+      return resource.data;
     }
 
     // ===============================================================
-    // Rules
+    // Collection: users
     // ===============================================================
 
     match /users/{userId} {
-      // Users can read their own profile. Admins can read any profile.
+      function isValidUser(data) {
+        return data.uid == userId &&
+               data.email is string &&
+               data.role in ['user', 'admin'] &&
+               (data.createdAt is timestamp || data.createdAt == request.time) &&
+               (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 200)) &&
+               (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000)) &&
+               (!('lastLogin' in data) || (data.lastLogin is timestamp || data.lastLogin == request.time)) &&
+               (!('appsUsed' in data) || data.appsUsed is list);
+      }
+
       allow read: if isOwner(userId) || isAdmin();
       
-      // Users can create their own profile as 'user'. Admins can create any profile.
-      allow create: if isAuthenticated() && isValidUser(request.resource.data) && 
-                    ((isOwner(userId) && request.resource.data.role == 'user') || isAdmin());
-      
-      // Users can update their own profile but cannot change their role. Admins can update anything.
-      allow update: if isAuthenticated() && isValidUser(request.resource.data) && 
-                    ((isOwner(userId) && request.resource.data.role == resource.data.role && request.resource.data.createdAt == resource.data.createdAt) || isAdmin());
-      
-      // Only admins can delete profiles.
-      allow delete: if isAdmin();
+      allow create: if isVerified() && isOwner(userId) && 
+                    isValidUser(incoming()) &&
+                    incoming().role == 'user';
+                    
+      allow update: if isVerified() && isOwner(userId) && 
+                    isValidUser(incoming()) &&
+                    incoming().role == existing().role &&
+                    incoming().createdAt == existing().createdAt;
+                    
+      // Global admin override for updates and deletes
+      allow update, delete: if isAdmin();
 
+      // ===============================================================
+      // Sub-collection: progress
+      // ===============================================================
       match /progress/data {
+        function isValidProgress(data) {
+          return data.uid == userId &&
+                 data.unlockedEras is list &&
+                 data.completedMissions is list &&
+                 data.collectedArtifacts is list &&
+                 data.totalPoints is number;
+        }
+
         allow read: if isOwner(userId) || isAdmin();
-        allow create: if isOwner(userId) && isValidProgress(request.resource.data);
-        allow update: if isOwner(userId) && isValidProgress(request.resource.data);
+        allow create, update: if isOwner(userId) && isValidProgress(incoming());
         allow delete: if isAdmin();
       }
     }
 
+    // Connection test path
     match /test/connection {
       allow read: if true;
     }
-
-    // Default deny
-    match /{document=**} {
-      allow read, write: if false;
-    }
   }
 }
+

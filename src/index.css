@@ -38,6 +38,12 @@
   }
 }
 
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
 @layer components {
   /* --- Futuristic Effects --- */
   .hologram-panel {
@@ -74,7 +80,7 @@
   /* --- Ancient Effects --- */
   .temple-panel {
     @apply bg-[#2a2018] border-2 border-[#d4af37]/30 rounded-sm relative shadow-2xl;
-    background-image: url("https://www.transparenttextures.com/patterns/dark-matter.png");
+    background-image: url("https://image.pollinations.ai/prompt/Subtle%20abstract%20dark%20stone%20texture%2C%20aged%2C%20seamless%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=500&height=500&model=flux");
   }
 
   .temple-panel::before {
@@ -86,13 +92,13 @@
   .temple-panel::after {
     content: "";
     @apply absolute inset-0 pointer-events-none opacity-40 mix-blend-overlay;
-    background-image: url("https://www.transparenttextures.com/patterns/stone-wall.png");
+    background-image: url("https://image.pollinations.ai/prompt/Subtle%20abstract%20stone%20wall%20texture%2C%20cracked%2C%20seamless%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=500&height=500&model=flux");
   }
 
   .carved-border {
     position: relative;
     border: 8px solid transparent;
-    border-image: url("https://www.transparenttextures.com/patterns/carbon-fibre.png") 30 round; /* Placeholder for texture */
+    border-image: url("https://image.pollinations.ai/prompt/Subtle%20abstract%20carbon%20fiber%20texture%2C%20dark%20grey%2C%20seamless%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=500&height=500&model=flux") 30 round;
     @apply border-[#d4af37]/20;
   }
 
