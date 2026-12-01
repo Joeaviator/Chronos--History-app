@@ -4,58 +4,18 @@ import { useApp } from './Layout';
 import { cn } from '../lib/utils';
 import { HISTORY_EVENTS, ERAS } from '../constants';
 import { HistoryEvent, TimelinePeriod, Era } from '../types';
-import { OptimizedImage } from './OptimizedImage';
-import { 
-  Info, MapPin, X, Sparkles, ChevronLeft, ChevronRight, Clock, Rocket, 
-  MessageSquare, Sword, Home, History, Flame, Hammer, Landmark, 
-  Columns, Palette, Settings, Zap, Filter, ArrowUp, ArrowDown, LayoutList 
-} from 'lucide-react';
-import * as Icons from 'lucide-react';
+import { Info, MapPin, X, Sparkles, ChevronLeft, ChevronRight, Clock, Rocket, MessageSquare, Sword, Home, History } from 'lucide-react';
 
 import { db, doc, setDoc, increment, arrayUnion } from '../firebase';
 
 export const HistoryMode: React.FC = () => {
-  const { theme, setMode, user, timelineState } = useApp();
-  const { setScrollToEra, setJumpToStart, setJumpToEnd, setActiveEraId } = timelineState;
+  const { theme, setMode, user } = useApp();
   const [selectedEra, setSelectedEra] = useState<Era | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<HistoryEvent | null>(null);
   const [activeFact, setActiveFact] = useState<{ label: string; fact: string } | null>(null);
   const [randomFact, setRandomFact] = useState<string | null>(null);
   const [factIndex, setFactIndex] = useState(0);
-  const [activeTheme, setActiveTheme] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const nodesRef = useRef<{ [key: string]: HTMLDivElement | null }>({});
-
-  const scrollToEra = (eraId: string) => {
-    const node = nodesRef.current[eraId];
-    if (node && scrollRef.current) {
-      node.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
-    }
-  };
-
-  const jumpToBeginning = () => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  };
-
-  const jumpToPresent = () => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
-    }
-  };
-
-  // Register functions to context
-  useEffect(() => {
-    setScrollToEra(() => (id: string) => scrollToEra(id));
-    setJumpToStart(() => jumpToBeginning);
-    setJumpToEnd(() => jumpToPresent);
-  }, [setScrollToEra, setJumpToStart, setJumpToEnd]);
-
-  // Sync selectedEra to context for sidebar highlighting
-  useEffect(() => {
-    setActiveEraId(selectedEra?.id || null);
-  }, [selectedEra, setActiveEraId]);
 
   // Track event exploration and unlocked eras
   useEffect(() => {
@@ -64,9 +24,7 @@ export const HistoryMode: React.FC = () => {
       setDoc(progressRef, {
         uid: user.uid,
         unlockedEras: arrayUnion(selectedEra.title)
-      }, { merge: true }).catch(err => {
-        console.error('Error tracking unlocked era:', err);
-      });
+      }, { merge: true }).catch(err => console.error('Error tracking unlocked era:', err));
     }
   }, [selectedEra, user]);
 
@@ -76,9 +34,7 @@ export const HistoryMode: React.FC = () => {
       setDoc(progressRef, {
         uid: user.uid,
         timeline_events_tracked: increment(1)
-      }, { merge: true }).catch(err => {
-        console.error('Error tracking timeline event:', err);
-      });
+      }, { merge: true }).catch(err => console.error('Error tracking event:', err));
     }
   }, [selectedEvent, user]);
 
@@ -91,10 +47,10 @@ export const HistoryMode: React.FC = () => {
       
       const random = pool[Math.floor(Math.random() * pool.length)];
       setRandomFact(random);
-      setTimeout(() => setRandomFact(null), 12000); // Increased from 6s to 12s
+      setTimeout(() => setRandomFact(null), 6000);
     };
 
-    const interval = setInterval(showRandomFact, 60000); // Increased from 30s to 60s
+    const interval = setInterval(showRandomFact, 30000);
     const initialTimeout = setTimeout(showRandomFact, 5000);
 
     return () => {
@@ -114,10 +70,14 @@ export const HistoryMode: React.FC = () => {
       >
         {/* Immersive Scene Header */}
         <div className="relative h-[500px] w-full overflow-hidden">
-          <OptimizedImage 
+          <motion.img 
+            initial={{ scale: 1.2 }}
+            animate={{ scale: 1 }}
+            transition={{ duration: 20, repeat: Infinity, repeatType: "reverse" }}
             src={selectedEvent.imageUrl} 
             alt={selectedEvent.title} 
-            className="w-full h-full opacity-60"
+            className="w-full h-full object-cover opacity-60 visual-style"
+            referrerPolicy="no-referrer"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black via-transparent to-black/40" />
           
@@ -322,10 +282,14 @@ export const HistoryMode: React.FC = () => {
 
         {/* Hero Section */}
         <div className="relative h-[80vh] w-full shrink-0 overflow-hidden">
-          <OptimizedImage 
+          <motion.img 
+            initial={{ scale: 1.3 }}
+            animate={{ scale: 1 }}
+            transition={{ duration: 2, ease: "easeOut" }}
             src={selectedEra.heroImage} 
             alt={selectedEra.title} 
-            className="w-full h-full opacity-70"
+            className="w-full h-full object-cover visual-style opacity-70"
+            referrerPolicy="no-referrer"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent" />
           
@@ -424,10 +388,11 @@ export const HistoryMode: React.FC = () => {
                   transition={{ delay: i * 0.2 }}
                   className="group relative aspect-video rounded-3xl overflow-hidden cursor-pointer"
                 >
-                  <OptimizedImage 
+                  <img 
                     src={img.url} 
                     alt={img.caption} 
-                    className="w-full h-full transition-transform duration-700 group-hover:scale-110"
+                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
+                    referrerPolicy="no-referrer"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-6">
                     <p className="text-white font-bold text-sm tracking-wide">{img.caption}</p>
@@ -472,7 +437,7 @@ export const HistoryMode: React.FC = () => {
           )}>
             {/* Background Detail */}
             {theme === 'ancient' ? (
-              <div className="absolute inset-0 opacity-10 pointer-events-none bg-[url('https://image.pollinations.ai/prompt/Subtle%20ancient%20stone%20wall%20texture%20pattern%2C%20in%20the%20style%20of%20nanao%20abanana?width=256&height=256&model=flux')]" />
+              <div className="absolute inset-0 opacity-10 pointer-events-none bg-[url('https://www.transparenttextures.com/patterns/stone-wall.png')]" />
             ) : (
               <div className="absolute inset-0 opacity-10 pointer-events-none bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:20px_20px]" />
             )}
@@ -561,72 +526,55 @@ export const HistoryMode: React.FC = () => {
   }
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden relative">
+    <div className="h-full flex flex-col overflow-hidden relative">
       {/* Timeline Header */}
-        <div className="p-12 text-center relative z-10">
-          <motion.h2 
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className={cn(
-              "text-5xl md:text-7xl font-black mb-4 tracking-tighter",
-              theme === 'futuristic' ? "text-white" : "text-amber-100 font-serif italic"
-            )}
-          >
-            {theme === 'futuristic' ? "Chronos Timeline" : "The Great Scroll of Time"}
-          </motion.h2>
-          <p className={cn(
-            "text-xl opacity-60 max-w-2xl mx-auto",
-            theme === 'futuristic' ? "text-cyan-100 font-mono" : "text-amber-200"
-          )}>
-            Navigate the continuum. Use the control panel to filter through human history.
-          </p>
-        </div>
-
-        {/* Vertical Timeline */}
-        <div 
-          ref={scrollRef}
+      <div className="p-12 text-center relative z-10">
+        <motion.h2 
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
           className={cn(
-            "flex-1 overflow-y-auto overflow-x-hidden no-scrollbar flex justify-center py-[20vh] relative transition-all duration-700",
-            theme === 'futuristic' ? "bg-cyan-500/5" : "bg-amber-900/10"
+            "text-5xl md:text-7xl font-black mb-4 tracking-tighter",
+            theme === 'futuristic' ? "text-white" : "text-amber-100 font-serif italic"
           )}
         >
-          {/* Timeline Track Depth Layer (Vertical) */}
-          <div className="absolute inset-y-0 w-[400px] left-1/2 -translate-x-1/2 flex justify-between opacity-10 pointer-events-none">
-            <div className={cn("w-px h-full", theme === 'futuristic' ? "bg-cyan-500" : "bg-amber-600")} />
-            <div className={cn("w-px h-full", theme === 'futuristic' ? "bg-cyan-500" : "bg-amber-600")} />
-            <div className={cn("w-px h-full", theme === 'futuristic' ? "bg-cyan-500" : "bg-amber-600")} />
-          </div>
-
-          {/* Connecting Line (Vertical) */}
-          <div className={cn(
-            "absolute left-1/2 top-0 bottom-0 w-[2px] -translate-x-1/2 z-0",
-            theme === 'futuristic' 
-              ? "bg-gradient-to-b from-transparent via-cyan-500 to-transparent shadow-[0_0_15px_rgba(6,182,212,0.5)]" 
-              : "bg-gradient-to-b from-transparent via-amber-700 to-transparent border-x border-amber-800/10"
-          )} />
-
-          <div className="flex flex-col gap-80 items-center relative z-10 px-32">
-            {ERAS.map((era, i) => (
-              <div 
-                key={era.id} 
-                ref={el => nodesRef.current[era.id] = el}
-                className="flex flex-col items-center"
-              >
-                <TimelineNode 
-                  era={era} 
-                  index={i}
-                  isActive={selectedEra?.id === era.id}
-                  onClick={() => setSelectedEra(era)}
-                />
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Fact Ticker */}
-        <FactTicker theme={theme} />
+          {theme === 'futuristic' ? "Chronos Timeline" : "The Great Scroll of Time"}
+        </motion.h2>
+        <p className={cn(
+          "text-xl opacity-60 max-w-2xl mx-auto",
+          theme === 'futuristic' ? "text-cyan-100 font-mono" : "text-amber-200"
+        )}>
+          Scroll through the ages to explore the pivotal eras of human history.
+        </p>
       </div>
-    );
+
+      {/* Horizontal Timeline */}
+      <div 
+        ref={scrollRef}
+        className="flex-1 overflow-x-auto overflow-y-hidden no-scrollbar flex items-center px-[20vw] relative"
+      >
+        {/* Connecting Line */}
+        <div className={cn(
+          "absolute top-1/2 left-0 right-0 h-1 -translate-y-1/2 z-0",
+          theme === 'futuristic' ? "bg-gradient-to-r from-transparent via-cyan-500 to-transparent neon-glow" : "bg-gradient-to-r from-transparent via-amber-900/40 to-transparent border-y border-amber-800/20"
+        )} />
+
+        <div className="flex gap-32 items-center relative z-10 py-20">
+          {ERAS.map((era, i) => (
+            <TimelineNode 
+              key={era.id} 
+              era={era} 
+              index={i}
+              isActive={selectedEra?.id === era.id}
+              onClick={() => setSelectedEra(era)}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Fact Ticker */}
+      <FactTicker theme={theme} />
+    </div>
+  );
 };
 
 const FactTicker: React.FC<{ theme: string }> = ({ theme }) => {
@@ -654,7 +602,7 @@ const FactTicker: React.FC<{ theme: string }> = ({ theme }) => {
         <motion.div
           animate={{ x: ["0%", "-50%"] }}
           transition={{ 
-            duration: 240, // Increased from 120 to 240
+            duration: 120, 
             repeat: Infinity, 
             ease: "linear" 
           }}
@@ -752,7 +700,7 @@ const TimelineNode: React.FC<{
       initial={{ opacity: 0, scale: 0.5 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ delay: index * 0.1 }}
-      className="relative flex items-center justify-center h-24 w-24"
+      className="relative flex flex-col items-center"
     >
       <motion.button
         whileHover={{ scale: 1.1 }}
@@ -772,19 +720,16 @@ const TimelineNode: React.FC<{
         {isActive && (
           <motion.div
             layoutId="you-are-here"
-            className={cn(
-              "absolute flex flex-row items-center gap-2",
-              index % 2 === 0 ? "right-[calc(100%+16px)]" : "left-[calc(100%+16px)]"
-            )}
+            className="absolute -top-12 flex flex-col items-center"
           >
             <span className={cn(
-              "text-[8px] font-bold uppercase tracking-widest",
+              "text-[8px] font-bold uppercase tracking-widest mb-1",
               theme === 'futuristic' ? "text-cyan-400" : "text-amber-500"
             )}>
               You Are Here
             </span>
             <div className={cn(
-              "w-4 h-[2px]",
+              "w-1 h-4",
               theme === 'futuristic' ? "bg-cyan-500" : "bg-amber-600"
             )} />
           </motion.div>
@@ -797,10 +742,7 @@ const TimelineNode: React.FC<{
         )}
       </motion.button>
 
-      <div className={cn(
-        "absolute whitespace-nowrap",
-        index % 2 === 0 ? "left-[calc(100%+40px)] text-left" : "right-[calc(100%+40px)] text-right"
-      )}>
+      <div className="absolute top-32 whitespace-nowrap text-center">
         <p className={cn(
           "text-[10px] font-bold uppercase tracking-[0.3em]",
           isActive ? "opacity-100" : "opacity-40",
@@ -808,13 +750,6 @@ const TimelineNode: React.FC<{
         )}>
           {era.yearRange}
         </p>
-        <h4 className={cn(
-          "text-sm font-black uppercase tracking-wider",
-          isActive ? "opacity-100" : "opacity-60",
-          theme === 'futuristic' ? "text-white" : "text-amber-100"
-        )}>
-          {era.title}
-        </h4>
       </div>
     </motion.div>
   );

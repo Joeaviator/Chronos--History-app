@@ -57,15 +57,18 @@ export const useApp = () => {
   return context;
 };
 
+const isPassportCallbackUrl = () =>
+  typeof window !== 'undefined' &&
+  (window.location.pathname === '/passport-login-success' ||
+    new URLSearchParams(window.location.search).has('auth_token'));
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [theme, setTheme] = useState<Theme>('futuristic');
   const [mode, setMode] = useState<AppMode>('home');
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
-  const [isHandlingCallback, setIsHandlingCallback] = useState(() =>
-    typeof window !== 'undefined' && window.location.pathname === '/passport-login-success'
-  );
+  const [isHandlingCallback, setIsHandlingCallback] = useState(isPassportCallbackUrl);
   const [authError, setAuthError] = useState<string | null>(null);
   const syncedUidRef = React.useRef<string | null>(null);
 
@@ -93,7 +96,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Handle Passport SSO callback route (/passport-login-success)
   useEffect(() => {
-    if (window.location.pathname !== '/passport-login-success') return;
+    if (!isPassportCallbackUrl()) return;
 
     let cancelled = false;
     const processPassportCallback = async () => {
@@ -172,7 +175,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         } else {
           syncedUidRef.current = null;
         }
-        if (window.location.pathname !== '/passport-login-success') {
+        if (!isPassportCallbackUrl()) {
           setLoading(false);
         }
       });

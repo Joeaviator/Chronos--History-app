@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { BookOpen, Eye, Zap, CheckCircle2, ChevronRight, ChevronLeft, Trophy, Info, AlertCircle, Target, RotateCcw } from 'lucide-react';
-import { OptimizedImage } from './OptimizedImage';
 import { Mission, MissionStep, UserProgress } from '../types';
 import { MISSIONS } from '../constants/missions';
 import { useApp } from './Layout';
@@ -340,10 +339,11 @@ export const MissionMode: React.FC = () => {
                               )}
                             >
                               <div className="aspect-video rounded-2xl overflow-hidden border border-white/10">
-                                <OptimizedImage 
+                                <img 
                                   src={side.imageUrl} 
                                   alt={side.title} 
-                                  className="w-full h-full"
+                                  className="w-full h-full object-cover"
+                                  referrerPolicy="no-referrer"
                                 />
                               </div>
                               <h5 className={cn(
@@ -410,10 +410,10 @@ export const MissionMode: React.FC = () => {
                               "w-12 h-12 rounded-full border-2 overflow-hidden",
                               theme === 'futuristic' ? "border-cyan-500" : "border-amber-600"
                             )}>
-                              <OptimizedImage 
-                                src={`https://image.pollinations.ai/prompt/Portrait%20of%20${currentStep.characterHint.figureId}%2C%20historical%20figure%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=200&height=200&model=flux`} 
+                              <img 
+                                src={`https://picsum.photos/seed/${currentStep.characterHint.figureId}/100/100`} 
                                 alt="Guide" 
-                                className="w-full h-full"
+                                className="w-full h-full object-cover"
                               />
                             </div>
                             <div>
@@ -440,10 +440,11 @@ export const MissionMode: React.FC = () => {
                           animate={{ opacity: 1, scale: 1 }}
                           className="relative group"
                         >
-                          <OptimizedImage 
+                          <img 
                             src={currentStep.imageUrl} 
                             alt={currentStep.title}
-                            className="w-full aspect-video rounded-3xl border-4 border-white/10 shadow-2xl"
+                            className="w-full aspect-video object-cover rounded-3xl border-4 border-white/10 shadow-2xl"
+                            referrerPolicy="no-referrer"
                           />
                           <div className="absolute inset-0 rounded-3xl bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
                         </motion.div>
@@ -461,10 +462,11 @@ export const MissionMode: React.FC = () => {
                                 theme === 'futuristic' ? "bg-cyan-500/5 border-cyan-500/20" : "bg-amber-900/10 border-amber-900/20"
                               )}
                             >
-                              <OptimizedImage 
+                              <img 
                                 src={item.imageUrl} 
                                 alt={item.name} 
-                                className="w-20 h-20 rounded-xl border-2 border-white/10"
+                                className="w-20 h-20 rounded-xl object-cover border-2 border-white/10"
+                                referrerPolicy="no-referrer"
                               />
                               <div>
                                 <h4 className={cn(

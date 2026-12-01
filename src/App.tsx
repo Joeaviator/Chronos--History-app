@@ -5,7 +5,6 @@ import { TalkMode } from './components/TalkMode';
 import { MuseumMode } from './components/MuseumMode';
 import { MythologyMode } from './components/MythologyMode';
 import { MissionMode } from './components/MissionMode';
-import { VisualizerMode } from './components/VisualizerMode';
 import { LandingPage } from './components/LandingPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { cn } from './lib/utils';
@@ -44,7 +43,6 @@ function AppContent() {
       {mode === 'museum' && <MuseumMode />}
       {mode === 'mythology' && <MythologyMode />}
       {mode === 'mission' && <MissionMode />}
-      {mode === 'visualizer' && <VisualizerMode />}
     </Layout>
   );
 }

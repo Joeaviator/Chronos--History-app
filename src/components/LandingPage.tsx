@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Sparkles, Clock, MessageSquare, Shield, ChevronRight, History, Zap, ExternalLink } from 'lucide-react';
 import { cn } from '../lib/utils';
-import { OptimizedImage } from './OptimizedImage';
 import { useApp } from './Layout';
 import { STARVORTEX_MAINFRAME_URL } from '../services/ecosystemService';
 
@@ -71,7 +70,7 @@ export const LandingPage: React.FC = () => {
           "absolute inset-0 opacity-[0.05] pointer-events-none",
           theme === 'futuristic' 
             ? "bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:40px_40px]"
-            : "bg-[url('https://image.pollinations.ai/prompt/Very%20subtle%20dark%20techno%20pattern%20texture%2C%20minimal%2C%20in%20the%20style%20of%20nanao%20abanana?width=256&height=256&model=flux')]"
+            : "bg-[url('https://www.transparenttextures.com/patterns/dark-matter.png')]"
         )} />
       </div>
 
@@ -280,10 +279,11 @@ export const LandingPage: React.FC = () => {
               )}
             >
               <div className="absolute inset-0 blur-2xl opacity-40 scale-110">
-                <OptimizedImage 
-                  src="https://image.pollinations.ai/prompt/Cinematic%20collage%20of%20human%20history%20from%20ancient%20to%20modern%2C%20dreamy%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=1000&model=flux" 
+                <img 
+                  src="https://images.unsplash.com/photo-1461360228754-6e81c478b882?q=80&w=2000" 
                   alt="Preview" 
-                  className="w-full h-full"
+                  className="w-full h-full object-cover"
+                  referrerPolicy="no-referrer"
                 />
               </div>
               
