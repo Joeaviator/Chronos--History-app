@@ -20,7 +20,9 @@ export const LandingPage: React.FC = () => {
   return (
     <div className={cn(
       "min-h-screen relative overflow-hidden selection:bg-cyan-500/30",
-      theme === 'futuristic' ? "bg-black text-white" : "bg-[#1a140e] text-amber-100"
+      theme === 'futuristic'
+        ? "bg-[radial-gradient(ellipse_at_top,#0b172a_0%,#020617_55%,#000000_100%)] text-white"
+        : "bg-[radial-gradient(ellipse_at_top,#2a1e14_0%,#1a140e_55%,#0c0805_100%)] text-amber-100"
     )}>
       {/* Immersive Background Atmosphere */}
       <div className="fixed inset-0 pointer-events-none z-0">
@@ -70,7 +72,7 @@ export const LandingPage: React.FC = () => {
           "absolute inset-0 opacity-[0.05] pointer-events-none",
           theme === 'futuristic' 
             ? "bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:40px_40px]"
-            : "bg-[url('https://www.transparenttextures.com/patterns/dark-matter.png')]"
+            : "bg-[radial-gradient(circle_at_center,rgba(212,175,55,0.25)_0%,transparent_70%)]"
         )} />
       </div>
 

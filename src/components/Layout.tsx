@@ -337,8 +337,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       ...HISTORICAL_FIGURES.map(f => f.avatar),
       ...ERAS.map(e => e.heroImage),
       ...ERAS.map(e => e.imageUrl),
-      ...ERAS.flatMap(e => e.gallery.map(g => g.url)),
-      "https://image.pollinations.ai/prompt/Cinematic%20collage%20of%20human%20history%20from%20ancient%20to%20modern%2C%20dreamy%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=1000&model=flux"
+      ...ERAS.flatMap(e => e.gallery.map(g => g.url))
     ];
     // Use a small delay to not block the main thread
     const timeout = setTimeout(() => {
@@ -373,7 +372,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           "absolute inset-0 transition-opacity duration-1000",
           theme === 'futuristic' ? "opacity-100" : "opacity-0"
         )}>
-          <div className="absolute inset-0 bg-[url('https://image.pollinations.ai/prompt/Subtle%20abstract%20carbon%20fiber%20texture%2C%20dark%20grey%2C%20seamless%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=500&height=500&model=flux')] opacity-20" />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,#0b172a_0%,#020617_55%,#000000_100%)]" />
           <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:40px_40px]" />
           <div className="absolute top-[-10%] left-[-10%] w-[60%] h-[60%] bg-cyan-500/10 blur-[150px] rounded-full animate-pulse" />
           <div className="absolute bottom-[-10%] right-[-10%] w-[60%] h-[60%] bg-purple-600/10 blur-[150px] rounded-full animate-pulse" />
@@ -415,7 +414,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           "absolute inset-0 transition-opacity duration-1000",
           theme === 'ancient' ? "opacity-100" : "opacity-0"
         )}>
-          <div className="absolute inset-0 bg-[url('https://image.pollinations.ai/prompt/Subtle%20abstract%20dark%20stone%20texture%2C%20aged%2C%20seamless%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=500&height=500&model=flux')] opacity-40" />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,#2a1e14_0%,#1a140e_55%,#0c0805_100%)]" />
           <div className="absolute inset-0 bg-gradient-to-b from-transparent via-orange-900/5 to-black/60" />
           
           {/* Pillars & Statues (Abstract) */}

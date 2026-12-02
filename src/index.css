@@ -79,8 +79,8 @@
 
   /* --- Ancient Effects --- */
   .temple-panel {
-    @apply bg-[#2a2018] border-2 border-[#d4af37]/30 rounded-sm relative shadow-2xl;
-    background-image: url("https://image.pollinations.ai/prompt/Subtle%20abstract%20dark%20stone%20texture%2C%20aged%2C%20seamless%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=500&height=500&model=flux");
+    @apply bg-[#241b14] border-2 border-[#d4af37]/30 rounded-sm relative shadow-2xl;
+    background-image: linear-gradient(145deg, rgba(48, 36, 26, 0.92) 0%, rgba(22, 16, 11, 0.98) 100%);
   }
 
   .temple-panel::before {
@@ -91,14 +91,13 @@
 
   .temple-panel::after {
     content: "";
-    @apply absolute inset-0 pointer-events-none opacity-40 mix-blend-overlay;
-    background-image: url("https://image.pollinations.ai/prompt/Subtle%20abstract%20stone%20wall%20texture%2C%20cracked%2C%20seamless%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=500&height=500&model=flux");
+    @apply absolute inset-0 pointer-events-none opacity-40;
+    background-image: radial-gradient(circle at 20% 20%, rgba(212, 175, 55, 0.08), transparent 60%);
   }
 
   .carved-border {
     position: relative;
-    border: 8px solid transparent;
-    border-image: url("https://image.pollinations.ai/prompt/Subtle%20abstract%20carbon%20fiber%20texture%2C%20dark%20grey%2C%20seamless%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=500&height=500&model=flux") 30 round;
+    border: 2px solid rgba(212, 175, 55, 0.25);
     @apply border-[#d4af37]/20;
   }
 

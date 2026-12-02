@@ -2,7 +2,6 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { useApp } from './Layout';
 import { cn } from '../lib/utils';
-import { OptimizedImage } from './OptimizedImage';
 import { Clock, MessageSquare, Sparkles, Eye } from 'lucide-react';
 
 export const Home: React.FC = () => {
@@ -12,10 +11,13 @@ export const Home: React.FC = () => {
     <div className="min-h-full flex flex-col items-center py-20 px-6 text-center relative overflow-x-hidden">
       {/* Decorative Background Elements */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        <OptimizedImage 
-          src={theme === 'futuristic' ? "https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20futuristic%20digital%20landscape%2C%20neon%20grids%2C%20stars%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux" : "https://image.pollinations.ai/prompt/Cinematic%20view%20of%20an%20ancient%20stone%20temple%20ruins%2C%20overgrown%20vines%2C%20sunset%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux"} 
-          alt="" 
-          className="absolute inset-0 w-full h-full opacity-10 scale-110"
+        <div
+          className={cn(
+            "absolute inset-0 transition-opacity duration-1000",
+            theme === 'futuristic'
+              ? "bg-[radial-gradient(ellipse_at_center,rgba(6,182,212,0.08)_0%,rgba(2,6,23,0.4)_55%,transparent_100%)]"
+              : "bg-[radial-gradient(ellipse_at_center,rgba(212,175,55,0.08)_0%,rgba(26,20,14,0.4)_55%,transparent_100%)]"
+          )}
         />
         {theme === 'futuristic' ? (
           <div className="absolute inset-0">
