@@ -35,8 +35,12 @@ export interface BackendHealth {
   model?: string;
 }
 
-const CLIENT_TIMEOUT_MS = 35000;
+const CLIENT_TIMEOUT_MS = 40000;
 const MAX_CLIENT_ATTEMPTS = 2;
+
+function isHtmlContentType(contentType: string): boolean {
+  return contentType.toLowerCase().includes('text/html');
+}
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -116,6 +120,16 @@ function normalizeClientError(err: unknown, timedOut: boolean): ChatApiError {
 }
 
 async function parseErrorResponse(res: Response): Promise<ChatApiError> {
+  const contentType = res.headers.get('content-type') || '';
+  if (isHtmlContentType(contentType)) {
+    return new ChatApiError(
+      'Chronos backend API route is unavailable on this deployment.',
+      res.status || 502,
+      'API_ROUTE_UNAVAILABLE',
+      false
+    );
+  }
+
   let payload: { error?: string; code?: string; retryable?: boolean } | null = null;
   try {
     payload = await res.json();
@@ -130,13 +144,71 @@ async function parseErrorResponse(res: Response): Promise<ChatApiError> {
 
   const message =
     payload?.error ||
-    (res.status === 504 || res.status === 408
-      ? 'Your character is taking longer than expected. Try again.'
-      : res.status === 429 || res.status >= 502
-        ? 'Historical communication is temporarily unavailable.'
-        : 'Chronos is having trouble connecting. Please try again.');
+    (res.status === 405
+      ? 'Chronos backend API endpoint is not deployed on this host (HTTP 405).'
+      : res.status === 504 || res.status === 408
+        ? 'Your character is taking longer than expected. Try again.'
+        : res.status === 429 || res.status >= 502
+          ? 'Historical communication is temporarily unavailable.'
+          : 'Chronos is having trouble connecting. Please try again.');
 
   return new ChatApiError(message, res.status, payload?.code || `HTTP_${res.status}`, retryable);
+}
+
+async function executeJsonChatAttempt(
+  options: SendCharacterMessageOptions,
+  attemptSignal: AbortSignal
+): Promise<string> {
+  const { figureId, figurePrompt, message, history = [], onChunk } = options;
+
+  const response = await fetch('/api/chat', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      figureId,
+      figurePrompt,
+      message,
+      history,
+    }),
+    signal: attemptSignal,
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+  if (isHtmlContentType(contentType)) {
+    throw new ChatApiError(
+      'Chronos backend API route is unavailable on this deployment.',
+      502,
+      'API_ROUTE_UNAVAILABLE',
+      false
+    );
+  }
+
+  let data: { reply?: string } | null = null;
+  try {
+    data = await response.json();
+  } catch {
+    throw new ChatApiError(
+      'Incomplete response received from the server.',
+      502,
+      'INVALID_JSON',
+      true
+    );
+  }
+
+  if (typeof data?.reply === 'string' && data.reply.trim()) {
+    const reply = data.reply.trim();
+    onChunk?.(reply);
+    return reply;
+  }
+
+  throw new ChatApiError('Incomplete response received from the server.', 502, 'EMPTY_RESPONSE', true);
 }
 
 async function executeStreamingChatAttempt(
@@ -166,8 +238,27 @@ async function executeStreamingChatAttempt(
     throw await parseErrorResponse(response);
   }
 
+  if (isHtmlContentType(contentType)) {
+    throw new ChatApiError(
+      'Chronos streaming API route returned HTML instead of an event stream.',
+      502,
+      'API_ROUTE_UNAVAILABLE',
+      true
+    );
+  }
+
   if (!contentType.includes('text/event-stream') || !response.body) {
-    const data = await response.json();
+    let data: { reply?: string } | null = null;
+    try {
+      data = await response.json();
+    } catch {
+      throw new ChatApiError(
+        'Unexpected response format from chat stream.',
+        502,
+        'INVALID_STREAM_RESPONSE',
+        true
+      );
+    }
     if (typeof data?.reply === 'string' && data.reply.trim()) {
       onChunk?.(data.reply.trim());
       return data.reply.trim();
@@ -260,7 +351,10 @@ export async function sendCharacterMessage(options: SendCharacterMessageOptions)
     const { signal: attemptSignal, cleanup, didTimeout } = createAttemptSignal(CLIENT_TIMEOUT_MS, signal);
 
     try {
-      const text = await executeStreamingChatAttempt(options, attemptSignal);
+      const text =
+        attempt === 1
+          ? await executeStreamingChatAttempt(options, attemptSignal)
+          : await executeJsonChatAttempt(options, attemptSignal);
       cleanup();
       onStatusChange?.('connected', 'Link Active');
       return text;
@@ -274,9 +368,9 @@ export async function sendCharacterMessage(options: SendCharacterMessageOptions)
         throw normalized;
       }
 
-      // Clear any incomplete streamed preview before retrying cleanly
+      // Clear any incomplete streamed preview before falling back cleanly
       onChunk?.('');
-      const backoffMs = 800 * Math.pow(2, attempt - 1) + Math.floor(Math.random() * 200);
+      const backoffMs = 650 * attempt + Math.floor(Math.random() * 150);
       onStatusChange?.('retrying', `Connection hiccup — retrying (${attempt + 1}/${MAX_CLIENT_ATTEMPTS})...`);
       await sleep(backoffMs, signal);
     }
@@ -324,6 +418,16 @@ export async function getMuseumStory(artifactName: string, artifactDescription: 
         throw await parseErrorResponse(response);
       }
 
+      const contentType = response.headers.get('content-type') || '';
+      if (isHtmlContentType(contentType)) {
+        throw new ChatApiError(
+          'Chronos backend API route is unavailable on this deployment.',
+          502,
+          'API_ROUTE_UNAVAILABLE',
+          false
+        );
+      }
+
       const data = await response.json();
       if (typeof data?.story !== 'string' || !data.story.trim()) {
         throw new ChatApiError('Incomplete story returned by curator.', 502, 'EMPTY_RESPONSE', true);
@@ -348,7 +452,10 @@ export async function checkBackendHealth(): Promise<BackendHealth> {
   try {
     const res = await fetch('/api/health', { signal });
     cleanup();
-    if (!res.ok) return { ok: false, configured: false };
+    const contentType = res.headers.get('content-type') || '';
+    if (!res.ok || isHtmlContentType(contentType)) {
+      return { ok: false, configured: false };
+    }
     const data = await res.json();
     return {
       ok: Boolean(data?.ok),
