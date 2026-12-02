@@ -11,9 +11,9 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const PRIMARY_MODEL = 'gemini-4-hydrogen';
 const FALLBACK_MODEL = 'gemini-3.1-flash-lite';
-const PRIMARY_TIMEOUT_MS = 10000;
-const FALLBACK_TIMEOUT_MS = 15000;
-const STREAM_CHUNK_TIMEOUT_MS = 12000;
+const PRIMARY_TIMEOUT_MS = 16000;
+const FALLBACK_TIMEOUT_MS = 18000;
+const STREAM_CHUNK_TIMEOUT_MS = 15000;
 
 type FailureCategory =
   | 'none'
@@ -659,8 +659,10 @@ async function startServer() {
     };
 
     let clientClosed = false;
-    req.on('close', () => {
-      clientClosed = true;
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        clientClosed = true;
+      }
     });
 
     const trimmedMessage = message.trim();
