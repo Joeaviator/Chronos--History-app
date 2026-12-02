@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { GoogleGenAI, ThinkingLevel, Type, type Content } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 
 export const PRIMARY_MODEL = 'gemini-4-hydrogen';
 export const FALLBACK_MODEL = 'gemini-3.1-flash-lite';
@@ -7,66 +7,8 @@ export const PRIMARY_TIMEOUT_MS = 9000;
 export const FALLBACK_TIMEOUT_MS = 14000;
 export const STREAM_CHUNK_TIMEOUT_MS = 14000;
 
-export type FailureCategory =
-  | 'none'
-  | 'timeout'
-  | 'connection'
-  | 'provider_unavailable'
-  | 'rate_limit'
-  | 'auth_config'
-  | 'validation'
-  | 'internal';
-
-export interface TelemetryRecord {
-  timestamp: string;
-  endpoint: string;
-  figureId?: string | null;
-  providerStatus: number;
-  latencyMs: number;
-  failureCategory: FailureCategory;
-  retryAttempts: number;
-  modelUsed: string;
-}
-
-export interface ApiErrorPayload {
-  error: string;
-  code: string;
-  category: FailureCategory;
-  retryable: boolean;
-  status: number;
-}
-
-export interface MinimalRequest {
-  method?: string;
-  body?: unknown;
-  headers: Record<string, string | string[] | undefined>;
-  on?: (event: string, listener: () => void) => void;
-}
-
-export interface MinimalResponse {
-  writableEnded?: boolean;
-  setHeader: (name: string, value: string) => void;
-  status: (code: number) => MinimalResponse;
-  json: (body: unknown) => void;
-  write: (chunk: string) => boolean;
-  end: () => void;
-  flushHeaders?: () => void;
-  on?: (event: string, listener: () => void) => void;
-}
-
 export class ServerApiError extends Error {
-  public readonly code: string;
-  public readonly category: FailureCategory;
-  public readonly retryable: boolean;
-  public readonly status: number;
-
-  constructor(
-    message: string,
-    status: number,
-    code: string,
-    category: FailureCategory,
-    retryable: boolean
-  ) {
+  constructor(message, status, code, category, retryable) {
     super(message);
     this.name = 'ServerApiError';
     this.status = status;
@@ -76,13 +18,13 @@ export class ServerApiError extends Error {
   }
 }
 
-function sanitizeSecretText(msg: string): string {
-  return msg
+function sanitizeSecretText(msg) {
+  return String(msg)
     .replace(/AIza[0-9A-Za-z_-]+/g, '[REDACTED_KEY]')
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]');
 }
 
-export function recordTelemetry(record: TelemetryRecord): void {
+export function recordTelemetry(record) {
   const line = JSON.stringify(record);
   if (record.failureCategory === 'none') {
     console.info(`[Chronos Telemetry] ${line}`);
@@ -96,7 +38,7 @@ export function recordTelemetry(record: TelemetryRecord): void {
   }
 }
 
-function logAdminSecurityOrConfigError(context: string, detail: string): void {
+function logAdminSecurityOrConfigError(context, detail) {
   const safeDetail = sanitizeSecretText(detail);
   console.error(`[Chronos Admin Alert] [${new Date().toISOString()}] ${context}: ${safeDetail}`);
   try {
@@ -114,11 +56,11 @@ function logAdminSecurityOrConfigError(context: string, detail: string): void {
   }
 }
 
-export function getGeminiApiKey(): string {
+export function getGeminiApiKey() {
   return (process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY_IMAGE || '').trim();
 }
 
-function createGeminiClient(): GoogleGenAI {
+function createGeminiClient() {
   const apiKey = getGeminiApiKey();
   if (!apiKey) {
     logAdminSecurityOrConfigError(
@@ -144,7 +86,7 @@ function createGeminiClient(): GoogleGenAI {
   });
 }
 
-function classifyGeminiError(err: unknown): { userError: ServerApiError; rawMessage: string; rawStatus: number } {
+function classifyGeminiError(err) {
   if (err instanceof ServerApiError) {
     return { userError: err, rawMessage: err.message, rawStatus: err.status };
   }
@@ -152,8 +94,8 @@ function classifyGeminiError(err: unknown): { userError: ServerApiError; rawMess
   const rawMessage = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
   const statusMatch = rawMessage.match(/\b(400|401|403|404|408|429|500|502|503|504)\b/);
   const extractedStatus =
-    typeof (err as { status?: unknown })?.status === 'number'
-      ? (err as { status: number }).status
+    typeof err?.status === 'number'
+      ? err.status
       : statusMatch
         ? Number(statusMatch[1])
         : 500;
@@ -299,16 +241,16 @@ function classifyGeminiError(err: unknown): { userError: ServerApiError; rawMess
   };
 }
 
-function sleep(ms: number): Promise<void> {
+function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+async function withTimeout(promise, timeoutMs) {
+  let timer;
   try {
     return await Promise.race([
       promise,
-      new Promise<never>((_, reject) => {
+      new Promise((_, reject) => {
         timer = setTimeout(() => {
           reject(
             new ServerApiError(
@@ -327,7 +269,7 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T
   }
 }
 
-function getModelConfig(model: string, extra: Record<string, unknown> = {}) {
+function getModelConfig(model, extra = {}) {
   if (model === PRIMARY_MODEL) {
     return {
       ...extra,
@@ -337,25 +279,15 @@ function getModelConfig(model: string, extra: Record<string, unknown> = {}) {
   return extra;
 }
 
-interface ModelAttemptPlan {
-  model: string;
-  timeoutMs: number;
-  maxAttempts: number;
-}
-
-const ATTEMPT_PLANS: ModelAttemptPlan[] = [
+const ATTEMPT_PLANS = [
   { model: PRIMARY_MODEL, timeoutMs: PRIMARY_TIMEOUT_MS, maxAttempts: 1 },
   { model: FALLBACK_MODEL, timeoutMs: FALLBACK_TIMEOUT_MS, maxAttempts: 2 },
 ];
 
-async function runWithRetries<T>(
-  endpoint: string,
-  figureId: string | null,
-  operation: (model: string) => Promise<T>
-): Promise<{ result: T; modelUsed: string; retryAttempts: number; latencyMs: number }> {
+async function runWithRetries(endpoint, figureId, operation) {
   const overallStart = Date.now();
   let totalAttempts = 0;
-  let lastClassified: { userError: ServerApiError; rawMessage: string; rawStatus: number } | null = null;
+  let lastClassified = null;
   let lastModel = PRIMARY_MODEL;
 
   for (const plan of ATTEMPT_PLANS) {
@@ -428,29 +360,22 @@ async function runWithRetries<T>(
   throw finalErr;
 }
 
-interface RawHistoryEntry {
-  role?: string;
-  text?: string;
-  parts?: Array<{ text?: string }>;
-}
-
-function sanitizeChatHistory(rawHistory: unknown): Content[] {
+function sanitizeChatHistory(rawHistory) {
   if (!Array.isArray(rawHistory)) return [];
 
-  const normalized: Array<{ role: 'user' | 'model'; text: string }> = [];
+  const normalized = [];
 
   for (const item of rawHistory) {
     if (!item || typeof item !== 'object') continue;
-    const entry = item as RawHistoryEntry;
     const role =
-      entry.role === 'model' || entry.role === 'bot' ? 'model' : entry.role === 'user' ? 'user' : null;
+      item.role === 'model' || item.role === 'bot' ? 'model' : item.role === 'user' ? 'user' : null;
     if (!role) continue;
 
     let text = '';
-    if (typeof entry.text === 'string') {
-      text = entry.text;
-    } else if (Array.isArray(entry.parts)) {
-      text = entry.parts
+    if (typeof item.text === 'string') {
+      text = item.text;
+    } else if (Array.isArray(item.parts)) {
+      text = item.parts
         .map((p) => (p && typeof p.text === 'string' ? p.text : ''))
         .join('')
         .trim();
@@ -486,7 +411,7 @@ function sanitizeChatHistory(rawHistory: unknown): Content[] {
   }));
 }
 
-function buildCharacterSystemInstruction(figurePrompt: string): string {
+function buildCharacterSystemInstruction(figurePrompt) {
   return `${figurePrompt.trim()}
 
 CRITICAL GUIDELINES:
@@ -507,8 +432,18 @@ CRITICAL GUIDELINES:
 10. BREVITY: Keep responses concise (under 110 words) and natural without prefixing your own name in brackets.`;
 }
 
-export function applyCorsHeaders(req: MinimalRequest, res: MinimalResponse): boolean {
-  const originHeader = req.headers.origin;
+function sendJson(res, status, payload) {
+  if (typeof res.status === 'function') {
+    res.status(status).json(payload);
+    return;
+  }
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.end(JSON.stringify(payload));
+}
+
+export function applyCorsHeaders(req, res) {
+  const originHeader = req.headers?.origin;
   const origin = Array.isArray(originHeader) ? originHeader[0] : originHeader;
   if (origin) {
     res.setHeader('Access-Control-Allow-Origin', origin);
@@ -520,47 +455,67 @@ export function applyCorsHeaders(req: MinimalRequest, res: MinimalResponse): boo
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   if (req.method === 'OPTIONS') {
-    res.status(204).end();
+    if (typeof res.status === 'function') {
+      res.status(204).end();
+    } else {
+      res.statusCode = 204;
+      res.end();
+    }
     return true;
   }
   return false;
 }
 
-export function sendErrorResponse(res: MinimalResponse, err: unknown) {
+export function sendErrorResponse(res, err) {
   const { userError } = classifyGeminiError(err);
-  const payload: ApiErrorPayload = {
+  sendJson(res, userError.status, {
     error: userError.message,
     code: userError.code,
     category: userError.category,
     retryable: userError.retryable,
     status: userError.status,
-  };
-  res.status(userError.status).json(payload);
+  });
 }
 
-function parseBody(body: unknown): Record<string, unknown> {
+function parseBodyValue(body) {
   if (Buffer.isBuffer(body)) {
     try {
-      return JSON.parse(body.toString('utf8')) as Record<string, unknown>;
+      return JSON.parse(body.toString('utf8'));
     } catch {
       return {};
     }
   }
   if (typeof body === 'string') {
     try {
-      return JSON.parse(body) as Record<string, unknown>;
+      return JSON.parse(body);
     } catch {
       return {};
     }
   }
   if (body && typeof body === 'object') {
-    return body as Record<string, unknown>;
+    return body;
   }
   return {};
 }
 
-export function handleHealth(_req: MinimalRequest, res: MinimalResponse) {
-  res.status(200).json({
+async function readRequestBody(req) {
+  if (req.body !== undefined) {
+    return parseBodyValue(req.body);
+  }
+  if (typeof req[Symbol.asyncIterator] === 'function' && !req.readableEnded) {
+    const chunks = [];
+    for await (const chunk of req) {
+      chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+    }
+    if (chunks.length > 0) {
+      return parseBodyValue(Buffer.concat(chunks));
+    }
+  }
+  return {};
+}
+
+export function handleHealth(_req, res) {
+  sendJson(res, 200, {
     ok: true,
     service: 'chronos-server',
     model: PRIMARY_MODEL,
@@ -570,9 +525,9 @@ export function handleHealth(_req: MinimalRequest, res: MinimalResponse) {
   });
 }
 
-export async function handleChat(req: MinimalRequest, res: MinimalResponse) {
+export async function handleChat(req, res) {
   const reqStart = Date.now();
-  const body = parseBody(req.body);
+  const body = await readRequestBody(req);
   const { figureId, figurePrompt, message, history } = body;
   const safeFigureId = typeof figureId === 'string' ? figureId : null;
 
@@ -623,7 +578,7 @@ export async function handleChat(req: MinimalRequest, res: MinimalResponse) {
       }
     );
 
-    res.status(200).json({
+    sendJson(res, 200, {
       reply: replyText,
       figureId: safeFigureId,
       model: modelUsed,
@@ -649,9 +604,9 @@ export async function handleChat(req: MinimalRequest, res: MinimalResponse) {
   }
 }
 
-export async function handleChatStream(req: MinimalRequest, res: MinimalResponse) {
+export async function handleChatStream(req, res) {
   const overallStart = Date.now();
-  const body = parseBody(req.body);
+  const body = await readRequestBody(req);
   const { figureId, figurePrompt, message, history } = body;
   const safeFigureId = typeof figureId === 'string' ? figureId : null;
 
@@ -680,20 +635,24 @@ export async function handleChatStream(req: MinimalRequest, res: MinimalResponse
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');
-  res.flushHeaders?.();
+  if (typeof res.flushHeaders === 'function') {
+    res.flushHeaders();
+  }
 
-  const writeEvent = (payload: Record<string, unknown>) => {
+  const writeEvent = (payload) => {
     if (!res.writableEnded) {
       res.write(`data: ${JSON.stringify(payload)}\n\n`);
     }
   };
 
   let clientClosed = false;
-  res.on?.('close', () => {
-    if (!res.writableEnded) {
-      clientClosed = true;
-    }
-  });
+  if (typeof res.on === 'function') {
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        clientClosed = true;
+      }
+    });
+  }
 
   const trimmedMessage = message.trim();
   const sanitizedHistory = sanitizeChatHistory(history);
@@ -701,7 +660,7 @@ export async function handleChatStream(req: MinimalRequest, res: MinimalResponse
 
   let fullText = '';
   let totalAttempts = 0;
-  let lastClassified: { userError: ServerApiError; rawMessage: string; rawStatus: number } | null = null;
+  let lastClassified = null;
   let lastModel = PRIMARY_MODEL;
 
   try {
@@ -845,9 +804,9 @@ export async function handleChatStream(req: MinimalRequest, res: MinimalResponse
   }
 }
 
-export async function handleMuseumStory(req: MinimalRequest, res: MinimalResponse) {
+export async function handleMuseumStory(req, res) {
   try {
-    const body = parseBody(req.body);
+    const body = await readRequestBody(req);
     const { artifactName, artifactDescription } = body;
     if (typeof artifactName !== 'string' || !artifactName.trim()) {
       throw new ServerApiError('Artifact name is required.', 400, 'INVALID_ARTIFACT', 'validation', false);
@@ -876,15 +835,15 @@ export async function handleMuseumStory(req: MinimalRequest, res: MinimalRespons
       return text;
     });
 
-    res.status(200).json({ story });
+    sendJson(res, 200, { story });
   } catch (err) {
     sendErrorResponse(res, err);
   }
 }
 
-export async function handleVisualizerRefine(req: MinimalRequest, res: MinimalResponse) {
+export async function handleVisualizerRefine(req, res) {
   try {
-    const body = parseBody(req.body);
+    const body = await readRequestBody(req);
     const { eraName, input, category = 'scene' } = body;
     if (typeof input !== 'string' || !input.trim()) {
       throw new ServerApiError('Scene description is required.', 400, 'EMPTY_INPUT', 'validation', false);
@@ -926,15 +885,15 @@ Aesthetic keywords: realistic, 8k, high detailed, atmospheric, period-accurate.`
       return JSON.parse(raw);
     });
 
-    res.status(200).json(data);
+    sendJson(res, 200, data);
   } catch (err) {
     sendErrorResponse(res, err);
   }
 }
 
-export async function handleVisualizerMetadata(req: MinimalRequest, res: MinimalResponse) {
+export async function handleVisualizerMetadata(req, res) {
   try {
-    const body = parseBody(req.body);
+    const body = await readRequestBody(req);
     const { eraName, refinedPrompt } = body;
     if (typeof refinedPrompt !== 'string' || !refinedPrompt.trim()) {
       throw new ServerApiError('Refined prompt is required.', 400, 'EMPTY_INPUT', 'validation', false);
@@ -976,7 +935,7 @@ The labels MUST match objects that would logically appear in this specific visua
       return JSON.parse(raw);
     });
 
-    res.status(200).json(data);
+    sendJson(res, 200, data);
   } catch (err) {
     sendErrorResponse(res, err);
   }

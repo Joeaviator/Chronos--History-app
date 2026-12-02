@@ -12,7 +12,7 @@ import {
   handleVisualizerMetadata,
   handleVisualizerRefine,
   PRIMARY_MODEL,
-} from './server/geminiHandler.ts';
+} from './server/geminiHandler.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

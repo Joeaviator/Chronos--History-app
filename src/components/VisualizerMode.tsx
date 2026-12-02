@@ -71,6 +71,7 @@ export const VisualizerMode: React.FC = () => {
   const [customPrompt, setCustomPrompt] = useState('');
   const [isRefining, setIsRefining] = useState(false);
   const [refinedPromptDisplay, setRefinedPromptDisplay] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const suggestions = {
     ancient_egypt: ["A bustling marketplace near the Nile", "Architects planning the Great Pyramid", "A ritual inside a sun-lit temple"],
@@ -89,6 +90,7 @@ export const VisualizerMode: React.FC = () => {
     setActiveHotspot(null);
     setScene(null); 
     setRefinedPromptDisplay(null);
+    setErrorMsg(null);
 
     try {
       const eraName = eras.find(e => e.id === selectedEra)?.name;
@@ -103,7 +105,8 @@ export const VisualizerMode: React.FC = () => {
           body: JSON.stringify({ eraName, input }),
         });
 
-        if (refineRes.ok) {
+        const refineCt = refineRes.headers.get('content-type') || '';
+        if (refineRes.ok && refineCt.includes('application/json')) {
           const refineData = await refineRes.json();
           if (refineData.isSafe === false) {
             throw new Error(refineData.feedback || "Historical sync failed safety checks.");
@@ -135,7 +138,10 @@ export const VisualizerMode: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ eraName, refinedPrompt }),
       })
-        .then((res) => (res.ok ? res.json() : null))
+        .then((res) => {
+          const ct = res.headers.get('content-type') || '';
+          return res.ok && ct.includes('application/json') ? res.json() : null;
+        })
         .catch(() => null);
 
       const [imageUrl, metadataJson] = await Promise.all([imagePromise, metadataPromise]);
@@ -151,7 +157,7 @@ export const VisualizerMode: React.FC = () => {
       });
     } catch (error: any) {
       console.error("[Visualizer] Pipeline Failure:", error);
-      alert(error.message || "Temporal sync failed. Please try a different description.");
+      setErrorMsg(error?.message || "Temporal sync failed. Please try a different description.");
     } finally {
       setIsGenerating(false);
       setIsRefining(false);
@@ -326,6 +332,17 @@ export const VisualizerMode: React.FC = () => {
 
         {/* Display Panel */}
         <div className="lg:col-span-8 flex flex-col gap-6">
+          {errorMsg && (
+            <div className="p-4 rounded-xl border border-red-500/40 bg-red-950/60 text-red-200 text-sm flex items-center justify-between gap-4">
+              <span>{errorMsg}</span>
+              <button
+                onClick={() => setErrorMsg(null)}
+                className="px-3 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-xs font-bold uppercase tracking-wider"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
           <AnimatePresence mode="wait">
             {refinedPromptDisplay && !scene && !isGenerating && (
                <motion.div

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { useApp } from './Layout';
 import { cn } from '../lib/utils';
@@ -6,6 +6,7 @@ import { Clock, MessageSquare, Sparkles, Eye } from 'lucide-react';
 
 export const Home: React.FC = () => {
   const { theme, setMode } = useApp();
+  const [eggFact, setEggFact] = useState<string | null>(null);
 
   return (
     <div className="min-h-full flex flex-col items-center py-20 px-6 text-center relative overflow-x-hidden">
@@ -80,7 +81,7 @@ export const Home: React.FC = () => {
                   "MYTH: Vikings didn't actually wear horned helmets. That was added by 19th-century opera designers!",
                   "ANOMALY: Oxford University is older than the Aztec Empire!"
                 ];
-                alert(facts[Math.floor(Math.random() * facts.length)]);
+                setEggFact(facts[Math.floor(Math.random() * facts.length)]);
               }}
             />
           </div>
@@ -149,6 +150,7 @@ export const Home: React.FC = () => {
             title="Comm-Link" 
             desc="Have a real conversation with history's greatest minds and hear their stories." 
             onClick={() => setMode('talk')} 
+            onEasterEgg={() => setEggFact("HIDDEN ARCHIVE UNLOCKED: In 1923, archeologists found a 3,000-year-old pot of honey in an Egyptian tomb... and it was still edible!")}
             icon={<MessageSquare size={32} />}
           />
         </div>
@@ -164,11 +166,30 @@ export const Home: React.FC = () => {
           <div className="w-[1px] h-12 bg-gradient-to-b from-white/30 to-transparent" />
         </motion.div>
       </div>
+
+      {eggFact && (
+        <div
+          className={cn(
+            "fixed bottom-8 right-8 z-50 max-w-sm p-5 rounded-2xl border backdrop-blur-xl shadow-2xl text-left flex flex-col gap-3",
+            theme === 'futuristic'
+              ? "bg-black/90 border-cyan-500/40 text-cyan-100"
+              : "bg-[#1a140e]/95 border-amber-500/40 text-amber-100"
+          )}
+        >
+          <p className="text-xs leading-relaxed font-medium">{eggFact}</p>
+          <button
+            onClick={() => setEggFact(null)}
+            className="self-end text-[10px] font-bold uppercase tracking-widest opacity-70 hover:opacity-100"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
     </div>
   );
 };
 
-const ModeCard: React.FC<{ title: string; desc: string; onClick: () => void; icon: React.ReactNode }> = ({ title, desc, onClick, icon }) => {
+const ModeCard: React.FC<{ title: string; desc: string; onClick: () => void; onEasterEgg?: () => void; icon: React.ReactNode }> = ({ title, desc, onClick, onEasterEgg, icon }) => {
   const { theme } = useApp();
   return (
     <motion.button
@@ -206,13 +227,15 @@ const ModeCard: React.FC<{ title: string; desc: string; onClick: () => void; ico
       </p>
 
       {/* Secret Easter Egg: Corner click */}
-      <div 
-        className="absolute bottom-0 right-0 w-10 h-10 cursor-help opacity-0 group-hover:opacity-100"
-        onClick={(e) => {
-          e.stopPropagation();
-          alert("HIDDEN ARCHIVE UNLOCKED: In 1923, archeologists found a 3,000-year-old pot of honey in an Egyptian tomb... and it was still edible!");
-        }}
-      />
+      {onEasterEgg && (
+        <div 
+          className="absolute bottom-0 right-0 w-10 h-10 cursor-help opacity-0 group-hover:opacity-100"
+          onClick={(e) => {
+            e.stopPropagation();
+            onEasterEgg();
+          }}
+        />
+      )}
     </motion.button>
   );
 };
