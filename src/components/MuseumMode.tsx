@@ -12,15 +12,22 @@ export const MuseumMode: React.FC = () => {
   const { theme } = useApp();
   const [selectedArtifact, setSelectedArtifact] = useState<Artifact | null>(null);
   const [aiStory, setAiStory] = useState<string | null>(null);
+  const [storyError, setStoryError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   const handleArtifactClick = async (artifact: Artifact) => {
     setSelectedArtifact(artifact);
     setAiStory(null);
+    setStoryError(null);
     setIsLoading(true);
-    const story = await getMuseumStory(artifact.name, artifact.story);
-    setAiStory(story);
-    setIsLoading(false);
+    try {
+      const story = await getMuseumStory(artifact.name, artifact.story);
+      setAiStory(story);
+    } catch (err) {
+      setStoryError(err instanceof Error ? err.message : 'Could not reach the museum curator.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -200,12 +207,27 @@ export const MuseumMode: React.FC = () => {
                     <div className="absolute top-0 left-0 p-4 opacity-10">
                       <Scroll size={48} />
                     </div>
-                    <p className={cn(
-                      "text-xl leading-relaxed relative z-10",
-                      theme === 'futuristic' ? "text-cyan-100 font-mono" : "text-amber-200 italic"
-                    )}>
-                      {aiStory || "The AI Curator is weaving the tale of this artifact..."}
-                    </p>
+                    {storyError ? (
+                      <div className="relative z-10 flex flex-col gap-4">
+                        <p className="text-base text-red-300 leading-relaxed">{storyError}</p>
+                        <button
+                          onClick={() => handleArtifactClick(selectedArtifact)}
+                          className={cn(
+                            "self-start px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider",
+                            theme === 'futuristic' ? "bg-cyan-500 text-black hover:bg-cyan-400" : "bg-amber-600 text-black hover:bg-amber-500"
+                          )}
+                        >
+                          Retry
+                        </button>
+                      </div>
+                    ) : (
+                      <p className={cn(
+                        "text-xl leading-relaxed relative z-10",
+                        theme === 'futuristic' ? "text-cyan-100 font-mono" : "text-amber-200 italic"
+                      )}>
+                        {aiStory || "The AI Curator is weaving the tale of this artifact..."}
+                      </p>
+                    )}
                   </div>
 
                   <div className={cn(

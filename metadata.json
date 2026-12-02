@@ -1,5 +1,8 @@
 {
   "name": "Chronos: Time-Travel Adventure",
   "description": "An immersive educational app where students travel through time, talk to historical figures, and explore mythology with AI.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

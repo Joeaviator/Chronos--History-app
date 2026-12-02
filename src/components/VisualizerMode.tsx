@@ -19,7 +19,6 @@ import {
 import { useApp } from './Layout';
 import { cn } from '../lib/utils';
 import { generateChronosImage } from '../services/imageGeneration';
-import { GoogleGenerativeAI } from "@google/generative-ai";
 
 const eras = [
   { id: 'ancient_egypt', name: 'Ancient Egypt', color: 'from-amber-400 to-orange-600' },
@@ -51,6 +50,7 @@ interface GeneratedScene {
   title: string;
   description: string;
   context: string;
+  imagePrompt?: string;
   hotspots: {
     id: string;
     label: string;
@@ -90,73 +90,37 @@ export const VisualizerMode: React.FC = () => {
     setScene(null); 
     setRefinedPromptDisplay(null);
 
-    console.log("[Visualizer] Step 1: Capture Input", { input, era: selectedEra });
-
     try {
       const eraName = eras.find(e => e.id === selectedEra)?.name;
-      const apiKey = process.env.GEMINI_API_KEY_IMAGE || process.env.GEMINI_API_KEY;
       
       let refinedPrompt = input;
       let suggestedTitle = eraName + " Scene";
-      let isHistoricallyRelevant = true;
-      let feedback = "";
 
-      if (apiKey) {
-        try {
-          const genAI = new GoogleGenerativeAI(apiKey);
-          const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash-latest" });
+      try {
+        const refineRes = await fetch('/api/visualizer/refine', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ eraName, input }),
+        });
 
-          // Step 2-3: Prompt Refinement & Validation (Gemini API)
-          console.log("[Visualizer] Step 2-3: Refining Prompt via Gemini...");
-          const refinementPrompt = `You are a historical accuracy expert.
-          Target Era: ${eraName}
-          User Input: "${input}"
-
-          TASKS:
-          1. REFINEMENT: Rewrite the input into a professional, cinematic 8k image prompt (style: "nanao abanana").
-             - Format: "[Era] scene of [subject] performing [action], historically accurate, detailed environment, consistent style, no modern elements".
-          2. VALIDATION: Check for safety and historical relevance.
-
-          Return ONLY a JSON object:
-          {
-            "isSafe": boolean,
-            "isHistoricallyRelevant": boolean,
-            "refinedPrompt": "...",
-            "suggestedTitle": "3-5 word title",
-            "feedback": "string"
-          }`;
-
-          const refineResult = await model.generateContent(refinementPrompt);
-          const refineResponse = await refineResult.response;
-          const refineText = refineResponse.text();
-          
-          // Robust JSON extraction
-          const refineJsonMatch = refineText.match(/\{[\s\S]*\}/);
-          const refineData = refineJsonMatch ? JSON.parse(refineJsonMatch[0]) : {};
-
+        if (refineRes.ok) {
+          const refineData = await refineRes.json();
           if (refineData.isSafe === false) {
-             throw new Error(refineData.feedback || "Historical sync failed safety checks.");
+            throw new Error(refineData.feedback || "Historical sync failed safety checks.");
           }
-
           refinedPrompt = refineData.refinedPrompt || refinedPrompt;
           suggestedTitle = refineData.suggestedTitle || suggestedTitle;
-          isHistoricallyRelevant = refineData.isHistoricallyRelevant !== false;
-          feedback = refineData.feedback || "";
-          
-          console.log("[Visualizer] Refined Prompt:", refinedPrompt);
           setRefinedPromptDisplay(refinedPrompt);
-        } catch (refineErr) {
-          console.error("[Visualizer] Refinement step failed, continuing with raw input:", refineErr);
         }
-      } else {
-        console.warn("[Visualizer] No API key found, skipping refinement step.");
+      } catch (refineErr: any) {
+        if (refineErr?.message?.includes('safety')) {
+          throw refineErr;
+        }
+        console.error("[Visualizer] Refinement step failed, continuing with raw input:", refineErr);
       }
 
       setIsRefining(false);
 
-      // Step 4-5: Trigger Image Gen and Label Generation in Parallel (Synced)
-      console.log("[Visualizer] Step 4-5: Generating Image and Labels...");
-      
       let metadata = {
         description: `Experience the atmosphere of ${eraName}. This visualization brings to life the specific details of the period, from architecture to social interactions.`,
         context: `${input} represents a significant aspect of ${eraName} culture and history.`,
@@ -166,59 +130,25 @@ export const VisualizerMode: React.FC = () => {
       } as any;
 
       const imagePromise = generateChronosImage(refinedPrompt, { width: 1280, height: 720, category: 'scene' });
-      
-      if (apiKey) {
-        try {
-          const genAI = new GoogleGenerativeAI(apiKey);
-          const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash-latest" });
-          const metadataPrompt = `Generate historical labels/hotspots for this EXACT scene: "${refinedPrompt}". 
-          Target Era: ${eraName}
-          The labels MUST match objects that would logically appear in this specific visualization.
+      const metadataPromise = fetch('/api/visualizer/metadata', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ eraName, refinedPrompt }),
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null);
 
-          Return ONLY JSON:
-          {
-            "description": "2-paragraph historical description",
-            "context": "1-paragraph significance",
-            "hotspots": [
-              {"id": "s1", "label": "Object Name", "info": "Brief educational fact", "x": horizontal_pos_0_100, "y": vertical_pos_0_100}
-            ]
-          }`;
-
-          const [imageUrl, metadataResult] = await Promise.all([
-            imagePromise,
-            model.generateContent(metadataPrompt)
-          ]);
-
-          const metadataResponse = await metadataResult.response;
-          const metadataText = metadataResponse.text();
-          const metadataJsonMatch = metadataText.match(/\{[\s\S]*\}/);
-          const metadataJson = metadataJsonMatch ? JSON.parse(metadataJsonMatch[0]) : null;
-          
-          if (metadataJson) {
-            metadata = metadataJson;
-          }
-
-          setScene({
-            ...metadata,
-            title: suggestedTitle,
-            imageUrl,
-            imagePrompt: refinedPrompt
-          });
-          return; // Success
-        } catch (metaErr) {
-          console.error("[Visualizer] Metadata generation failed, using fallbacks:", metaErr);
-        }
+      const [imageUrl, metadataJson] = await Promise.all([imagePromise, metadataPromise]);
+      if (metadataJson && Array.isArray(metadataJson.hotspots)) {
+        metadata = metadataJson;
       }
 
-      // Fallback for metadata or if API key is missing
-      const imageUrl = await imagePromise;
       setScene({
         ...metadata,
         title: suggestedTitle,
         imageUrl,
         imagePrompt: refinedPrompt
       });
-
     } catch (error: any) {
       console.error("[Visualizer] Pipeline Failure:", error);
       alert(error.message || "Temporal sync failed. Please try a different description.");
