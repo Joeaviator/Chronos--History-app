@@ -13,6 +13,7 @@ import {
   handleVisualizerRefine,
   PRIMARY_MODEL,
 } from './server/geminiHandler.mjs';
+import { handleVisualizerGenerate } from './server/openaiImageHandler.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -53,6 +54,10 @@ async function startServer() {
 
   app.post('/api/visualizer/metadata', async (req: Request, res: Response) => {
     await handleVisualizerMetadata(req, res);
+  });
+
+  app.post('/api/visualizer/generate', async (req: Request, res: Response) => {
+    await handleVisualizerGenerate(req, res);
   });
 
   app.use('/api', (_req: Request, res: Response) => {

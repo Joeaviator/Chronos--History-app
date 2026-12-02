@@ -1,6 +1,7 @@
 import { AppProvider, Layout, useApp } from './components/Layout';
 import { Home } from './components/Home';
 import { HistoryMode } from './components/HistoryMode';
+import { VisualizerMode } from './components/VisualizerMode';
 import { TalkMode } from './components/TalkMode';
 import { MuseumMode } from './components/MuseumMode';
 import { MythologyMode } from './components/MythologyMode';
@@ -10,7 +11,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { cn } from './lib/utils';
 
 function AppContent() {
-  const { mode, user, loading, isHandlingCallback, theme } = useApp();
+  const { mode, user, guestMode, loading, isHandlingCallback, theme } = useApp();
 
   if (loading || isHandlingCallback) {
     return (
@@ -31,7 +32,7 @@ function AppContent() {
     );
   }
 
-  if (!user) {
+  if (!user && !guestMode) {
     return <LandingPage />;
   }
 
@@ -39,6 +40,7 @@ function AppContent() {
     <Layout>
       {mode === 'home' && <Home />}
       {mode === 'history' && <HistoryMode />}
+      {mode === 'visualizer' && <VisualizerMode />}
       {mode === 'talk' && <TalkMode />}
       {mode === 'museum' && <MuseumMode />}
       {mode === 'mythology' && <MythologyMode />}
@@ -56,4 +58,3 @@ export default function App() {
     </ErrorBoundary>
   );
 }
-

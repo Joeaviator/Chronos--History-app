@@ -21,7 +21,7 @@ import {
 } from '../services/ecosystemService';
 import { preloadImages } from '../lib/preloader';
 import { HISTORICAL_FIGURES, ERAS } from '../constants';
-import { TimeControlPanel } from './TimeControlPanel';
+import { TemporalBackdrop } from './TemporalBackdrop';
 
 interface AppContextType {
   theme: Theme;
@@ -36,6 +36,11 @@ interface AppContextType {
   logout: () => Promise<void>;
   authError: string | null;
   setAuthError: (error: string | null) => void;
+  guestMode: boolean;
+  enterGuestMode: (targetMode?: AppMode) => void;
+  exitGuestMode: () => void;
+  preferredEra: string | null;
+  setPreferredEra: (era: string | null) => void;
   // Timeline integration
   timelineState: {
     activeEraId: string | null;
@@ -70,6 +75,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [isHandlingCallback, setIsHandlingCallback] = useState(isPassportCallbackUrl);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [guestMode, setGuestMode] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem('chronos_guest_preview') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [preferredEra, setPreferredEra] = useState<string | null>(null);
   const syncedUidRef = React.useRef<string | null>(null);
 
   // Timeline state hooks
@@ -171,6 +184,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (!mounted) return;
         setUser(currentUser);
         if (currentUser) {
+          setGuestMode(false);
+          try {
+            sessionStorage.removeItem('chronos_guest_preview');
+          } catch {
+            // ignore
+          }
           await syncUserAndProgress(currentUser);
         } else {
           syncedUidRef.current = null;
@@ -208,9 +227,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const enterGuestMode = (targetMode: AppMode = 'home') => {
+    setGuestMode(true);
+    setMode(targetMode);
+    try {
+      sessionStorage.setItem('chronos_guest_preview', '1');
+    } catch {
+      // ignore
+    }
+  };
+
+  const exitGuestMode = () => {
+    setGuestMode(false);
+    setMode('home');
+    try {
+      sessionStorage.removeItem('chronos_guest_preview');
+    } catch {
+      // ignore
+    }
+  };
+
   return (
     <AppContext.Provider value={{ 
       theme, setTheme, mode, setMode, user, loading, isLoggingIn, isHandlingCallback, login, logout, authError, setAuthError,
+      guestMode, enterGuestMode, exitGuestMode, preferredEra, setPreferredEra,
       timelineState: {
         activeEraId,
         setActiveEraId,
@@ -326,7 +366,7 @@ const NavButton: React.FC<{
 };
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { theme, setTheme, mode, setMode, user, loading, login, logout, timelineState } = useApp();
+  const { theme, setTheme, mode, setMode, user, login, logout, exitGuestMode, timelineState } = useApp();
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
   const [scrollY, setScrollY] = useState(0);
@@ -362,148 +402,30 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
   return (
     <div className="min-h-screen flex flex-col relative overflow-hidden">
-      {/* Background Atmosphere */}
-      <motion.div 
-        className="fixed inset-0 pointer-events-none z-0"
-        style={{ y: scrollY * -0.1 }} // Parallax effect
-      >
-        {/* Futuristic Background */}
-        <div className={cn(
-          "absolute inset-0 transition-opacity duration-1000",
-          theme === 'futuristic' ? "opacity-100" : "opacity-0"
-        )}>
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,#0b172a_0%,#020617_55%,#000000_100%)]" />
-          <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:40px_40px]" />
-          <div className="absolute top-[-10%] left-[-10%] w-[60%] h-[60%] bg-cyan-500/10 blur-[150px] rounded-full animate-pulse" />
-          <div className="absolute bottom-[-10%] right-[-10%] w-[60%] h-[60%] bg-purple-600/10 blur-[150px] rounded-full animate-pulse" />
-          
-          {/* Data Streams & Holographic Blocks */}
-          <div className="absolute inset-0 overflow-hidden opacity-20">
-            {[...Array(15)].map((_, i) => (
-              <motion.div
-                key={i}
-                initial={{ y: -100, x: Math.random() * 100 + '%' }}
-                animate={{ y: '110vh' }}
-                transition={{ duration: Math.random() * 5 + 5, repeat: Infinity, ease: "linear", delay: Math.random() * 5 }}
-                className="w-[1px] h-32 bg-cyan-400/50"
-              />
-            ))}
-            {[...Array(8)].map((_, i) => (
-              <motion.div
-                key={`block-${i}`}
-                animate={{ 
-                  y: [0, -20, 0],
-                  opacity: [0.1, 0.3, 0.1],
-                  rotate: [i * 15, i * 15 + 5, i * 15]
-                }}
-                transition={{ duration: 4 + i, repeat: Infinity }}
-                className="absolute w-32 h-32 border border-cyan-500/20 rounded-lg flex items-center justify-center"
-                style={{ 
-                  left: (10 + i * 12) + '%', 
-                  top: (5 + i * 15) + '%',
-                }}
-              >
-                <div className="w-16 h-16 border border-cyan-500/10 rounded-full animate-ping" />
-              </motion.div>
-            ))}
-          </div>
-        </div>
+      {/* 60fps Starfield, Aurora & Astrolabe Background */}
+      <TemporalBackdrop theme={theme} intensity="workspace" />
 
-        {/* Ancient Background */}
-        <div className={cn(
-          "absolute inset-0 transition-opacity duration-1000",
-          theme === 'ancient' ? "opacity-100" : "opacity-0"
-        )}>
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,#2a1e14_0%,#1a140e_55%,#0c0805_100%)]" />
-          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-orange-900/5 to-black/60" />
-          
-          {/* Pillars & Statues (Abstract) */}
-          <div className="absolute inset-0 opacity-20 pointer-events-none">
-            <div className="absolute left-0 top-0 bottom-0 w-32 bg-gradient-to-r from-amber-900/40 to-transparent border-r-4 border-amber-900/30 flex flex-col justify-around items-center py-20">
-              {[...Array(5)].map((_, i) => <div key={i} className="w-16 h-32 bg-amber-900/20 rounded-t-full border-2 border-amber-900/30" />)}
-            </div>
-            <div className="absolute right-0 top-0 bottom-0 w-32 bg-gradient-to-l from-amber-900/40 to-transparent border-l-4 border-amber-900/30 flex flex-col justify-around items-center py-20">
-              {[...Array(5)].map((_, i) => <div key={i} className="w-16 h-32 bg-amber-900/20 rounded-t-full border-2 border-amber-900/30" />)}
-            </div>
-            
-            {/* Floating Runes */}
-            {[...Array(20)].map((_, i) => (
-              <motion.div
-                key={`rune-${i}`}
-                animate={{ 
-                  opacity: [0.1, 0.5, 0.1],
-                  y: [0, -20, 0],
-                  rotate: [0, 10, -10, 0]
-                }}
-                transition={{ duration: 6 + i, repeat: Infinity }}
-                className="absolute text-amber-500/20 font-serif text-5xl rune-glow"
-                style={{ 
-                  left: (5 + Math.random() * 90) + '%', 
-                  top: (5 + Math.random() * 90) + '%' 
-                }}
-              >
-                {['ᚠ', 'ᚢ', 'ᚦ', 'ᚨ', 'ᚱ', 'ᚲ', 'ᚷ', 'ᚹ', 'ᚺ', 'ᚻ', 'ᚼ'][i % 11]}
-              </motion.div>
-            ))}
-          </div>
-
-          {/* Dust Particles */}
-          <div className="absolute inset-0 overflow-hidden">
-            {[...Array(40)].map((_, i) => (
-              <div 
-                key={i} 
-                className="dust-particle" 
-                style={{ 
-                  left: Math.random() * 100 + '%', 
-                  top: Math.random() * 100 + '%',
-                  animationDelay: Math.random() * 10 + 's',
-                  animationDuration: (Math.random() * 5 + 10) + 's'
-                }} 
-              />
-            ))}
-          </div>
-
-          {/* Torch Flickers */}
-          <div className="absolute top-20 left-10 w-48 h-48 bg-orange-500/10 blur-[80px] rounded-full torch-glow" />
-          <div className="absolute bottom-20 right-10 w-64 h-64 bg-yellow-600/10 blur-[100px] rounded-full torch-glow" />
-          <div className="absolute top-1/2 right-0 w-32 h-96 bg-orange-600/5 blur-[90px] rounded-full torch-glow" />
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[80%] h-[80%] bg-amber-900/5 blur-[120px] rounded-full" />
-          
-          {/* Moving Shadows */}
-          <div className="absolute inset-0 pointer-events-none overflow-hidden opacity-30">
-            {[...Array(3)].map((_, i) => (
-              <motion.div
-                key={`shadow-${i}`}
-                animate={{ 
-                  x: [-100, 100, -100],
-                  opacity: [0.1, 0.3, 0.1]
-                }}
-                transition={{ duration: 15 + i * 5, repeat: Infinity, ease: "linear" }}
-                className="absolute w-[40vw] h-full bg-black/40 blur-[100px]"
-                style={{ left: (i * 30) + '%' }}
-              />
-            ))}
-          </div>
-        </div>
-      </motion.div>
-
-      {/* Theme Transition Overlay */}
+      {/* Theme Transition Shockwave Overlay */}
       <AnimatePresence>
         {isTransitioning && (
           <motion.div
-            initial={{ opacity: 0, scale: 0 }}
-            animate={{ opacity: 1, scale: 5 }}
-            exit={{ opacity: 0, scale: 10 }}
-            transition={{ duration: 0.8, ease: "easeInOut" }}
-            className={cn(
-              "fixed inset-0 z-[100] pointer-events-none flex items-center justify-center",
-              theme === 'futuristic' ? "text-cyan-400" : "text-amber-500"
-            )}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.4 }}
+            className="fixed inset-0 z-[120] pointer-events-none flex items-center justify-center"
           >
-            <div className={cn(
-              "w-64 h-64 rounded-full",
-              theme === 'futuristic' ? "ancient-portal" : "portal-vortex"
-            )} />
+            <motion.div
+              initial={{ scale: 0.15, rotate: 0, opacity: 0.9 }}
+              animate={{ scale: 6, rotate: 180, opacity: 0 }}
+              transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
+              className={cn(
+                'w-72 h-72 rounded-full border-2',
+                theme === 'futuristic'
+                  ? 'border-cyan-400 shadow-[0_0_80px_rgba(34,211,238,0.65)] portal-vortex'
+                  : 'border-amber-400 shadow-[0_0_80px_rgba(245,158,11,0.65)] ancient-portal'
+              )}
+            />
           </motion.div>
         )}
       </AnimatePresence>
@@ -591,102 +513,34 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               </button>
             </div>
           ) : (
-            <button 
-              onClick={login}
-              className={cn(
-                "px-4 py-2 rounded-xl font-black text-[10px] uppercase tracking-widest flex items-center gap-2",
-                theme === 'futuristic' ? "bg-cyan-500 text-black shadow-[0_0_15px_rgba(6,182,212,0.5)]" : "bg-amber-600 text-white shadow-lg"
-              )}
-            >
-              <LogIn size={16} />
-              <span>Login using Passport</span>
-            </button>
+            <div className="flex items-center gap-2 pr-1">
+              <button
+                onClick={exitGuestMode}
+                className={cn(
+                  "px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-widest transition-all whitespace-nowrap shrink-0",
+                  theme === 'futuristic' ? "text-white/60 hover:text-white hover:bg-white/10" : "text-amber-200/70 hover:text-amber-100 hover:bg-amber-900/20"
+                )}
+                title="Back to Overview"
+              >
+                Overview
+              </button>
+              <button 
+                onClick={login}
+                className={cn(
+                  "px-4 py-2 rounded-xl font-black text-[10px] uppercase tracking-widest flex items-center gap-2 whitespace-nowrap shrink-0",
+                  theme === 'futuristic' ? "bg-cyan-500 text-black shadow-[0_0_15px_rgba(6,182,212,0.5)]" : "bg-amber-600 text-white shadow-lg"
+                )}
+              >
+                <LogIn size={16} />
+                <span>Sign In</span>
+              </button>
+            </div>
           )}
         </motion.nav>
       </header>
 
       {/* Main Layout Structure */}
       <div className="flex flex-1 relative z-10 overflow-hidden">
-        {/* Fill Empty Spaces with Ambient Elements */}
-        <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden">
-          {/* Animated Background Rings */}
-          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[120vw] h-[120vw] opacity-5">
-            {[...Array(5)].map((_, i) => (
-              <motion.div
-                key={i}
-                animate={{ rotate: 360 }}
-                transition={{ duration: 20 + i * 10, repeat: Infinity, ease: "linear" }}
-                className={cn(
-                  "absolute inset-0 border rounded-full",
-                  theme === 'futuristic' ? "border-cyan-500" : "border-amber-600"
-                )}
-                style={{ scale: 0.2 + i * 0.2 }}
-              />
-            ))}
-          </div>
-
-          {/* Corner Decals */}
-          <div className="absolute top-0 left-0 w-32 h-32 border-l-2 border-t-2 border-white/5 m-8" />
-          <div className="absolute top-0 right-0 w-32 h-32 border-r-2 border-t-2 border-white/5 m-8" />
-          <div className="absolute bottom-0 left-0 w-32 h-32 border-l-2 border-b-2 border-white/5 m-8" />
-          <div className="absolute bottom-0 right-0 w-32 h-32 border-r-2 border-b-2 border-white/5 m-8" />
-
-          {/* Left Side Decorative Widgets */}
-          <motion.div 
-            initial={{ opacity: 0, x: -50 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="absolute top-32 left-8 flex flex-col gap-8 pointer-events-auto"
-          >
-            <div className={cn(
-              "p-4 rounded-xl border flex flex-col gap-2 backdrop-blur-md shadow-xl",
-              theme === 'futuristic' ? "bg-black/40 border-cyan-500/20" : "bg-[#1a140e]/40 border-amber-900/20"
-            )}>
-              <span className="text-[8px] uppercase tracking-widest opacity-40 font-bold">Temporal Sync</span>
-              <div className="flex items-center gap-2">
-                <div className={cn("w-2 h-2 rounded-full animate-pulse", theme === 'futuristic' ? "bg-cyan-500" : "bg-amber-500")} />
-                <span className="text-[10px] font-mono">ACTIVE-LINK</span>
-              </div>
-            </div>
-            <div className={cn(
-              "p-4 rounded-xl border flex flex-col gap-2 backdrop-blur-md shadow-xl",
-              theme === 'futuristic' ? "bg-black/40 border-cyan-500/20" : "bg-[#1a140e]/40 border-amber-900/20"
-            )}>
-              <span className="text-[8px] uppercase tracking-widest opacity-40 font-bold">Chronos Load</span>
-              <div className="w-24 h-1 bg-white/5 rounded-full overflow-hidden">
-                <motion.div 
-                  animate={{ width: ['20%', '80%', '40%', '90%'] }}
-                  transition={{ duration: 10, repeat: Infinity }}
-                  className={cn("h-full", theme === 'futuristic' ? "bg-cyan-500" : "bg-amber-600")} 
-                />
-              </div>
-            </div>
-          </motion.div>
-
-          {/* Right Side Widgets (Historical Flux) */}
-          <motion.div 
-            initial={{ opacity: 0, x: 50 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="absolute top-32 right-8 flex flex-col items-end gap-8 pointer-events-auto"
-          >
-            <div className={cn(
-              "p-4 rounded-xl border flex flex-col items-end gap-2 backdrop-blur-md shadow-xl",
-              theme === 'futuristic' ? "bg-black/40 border-cyan-500/20" : "bg-[#1a140e]/40 border-amber-900/20"
-            )}>
-              <span className="text-[8px] uppercase tracking-widest opacity-40 font-bold">Flux Frequency</span>
-              <div className="flex items-center gap-1 opacity-20">
-                {[...Array(8)].map((_, i) => (
-                  <motion.div 
-                    key={i}
-                    animate={{ height: [4, 16, 4] }}
-                    transition={{ duration: 1, repeat: Infinity, delay: i * 0.15 }}
-                    className={cn("w-1", theme === 'futuristic' ? "bg-cyan-500" : "bg-amber-500")}
-                  />
-                ))}
-              </div>
-            </div>
-          </motion.div>
-        </div>
-
         {/* Sidebar Navigation */}
         <AnimatePresence mode="wait">
           {!isTimelineMode ? (
@@ -726,10 +580,10 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             <AnimatePresence mode="wait">
               <motion.div
                 key={mode}
-                initial={{ opacity: 0, y: 20, filter: 'blur(10px)' }}
-                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                exit={{ opacity: 0, y: -20, filter: 'blur(10px)' }}
-                transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                initial={{ opacity: 0, y: 18, scale: 0.985, filter: 'blur(8px)' }}
+                animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, y: -14, scale: 1.015, filter: 'blur(8px)' }}
+                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
                 className="h-full"
               >
                 {children}
@@ -738,13 +592,15 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           </main>
 
           {/* Bottom Gradient Fade (Visual Hint for Scroll) */}
-          <div className={cn(
-            "absolute bottom-0 left-0 right-0 h-32 pointer-events-none z-20 transition-opacity duration-500",
-            scrollY > 100 ? "opacity-0" : "opacity-100",
-            theme === 'futuristic' 
-              ? "bg-gradient-to-t from-black to-transparent" 
-              : "bg-gradient-to-t from-[#1a140e] to-transparent"
-          )} />
+          {mode !== 'talk' && mode !== 'history' && (
+            <div className={cn(
+              "absolute bottom-0 left-0 right-0 h-32 pointer-events-none z-20 transition-opacity duration-500",
+              scrollY > 100 ? "opacity-0" : "opacity-100",
+              theme === 'futuristic' 
+                ? "bg-gradient-to-t from-black to-transparent" 
+                : "bg-gradient-to-t from-[#1a140e] to-transparent"
+            )} />
+          )}
         </div>
       </div>
     </div>

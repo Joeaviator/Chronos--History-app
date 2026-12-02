@@ -161,3 +161,40 @@ export interface UserProgress {
   timeline_events_tracked: number;
   active_simulations: number;
 }
+
+export interface VisualizerHotspot {
+  id: string;
+  label: string;
+  info: string;
+  x: number;
+  y: number;
+}
+
+export interface VisualizerScene {
+  id: string;
+  title: string;
+  era: string;
+  eraId?: string;
+  momentType: string;
+  location: string;
+  description: string;
+  context: string;
+  imageUrl: string;
+  imagePrompt?: string;
+  provider?: 'openai' | 'pollinations' | 'curated';
+  hotspots: VisualizerHotspot[];
+  authorName?: string;
+  createdAt?: number;
+  isCurated?: boolean;
+}
+
+export type CreditPlan = 'free' | 'plus' | 'classroom';
+
+export interface UserCreditsState {
+  uid: string;
+  monthKey: string;
+  plan: CreditPlan;
+  monthlyLimit: number;
+  creditsUsed: number;
+}
+

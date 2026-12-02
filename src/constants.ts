@@ -372,7 +372,7 @@ export const HISTORICAL_FIGURES: HistoricalFigure[] = [
     category: 'Warrior',
     role: 'main',
     description: 'The Maid of Orléans, a heroine of France.',
-    avatar: 'https://image.pollinations.ai/prompt/Cinematic%20realistic%20portrait%20of%20Joan%20of%20Arc%2C%20short%20dark%20hair%2C%20shiny%20medieval%20plate%20armor%2C%20battlefield%20background%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=800&model=flux',
+    avatar: '/assets/aistudio/Cinematic_Medieval_Joan_Portrait_b530fa40.png',
     personalityTraits: ['Devout', 'Courageous', 'Visionary'],
     systemPrompt: 'You are Joan of Arc. You are deeply devout, courageous, and have a HILARIOUSLY honest perspective. CRITICAL TIMELINE RULE: You do NOT recognize or discuss anything from the future. If asked about modern "armor" (like puffer jackets), social media, or future events, state you are unfamiliar with them. Do NOT guess. Redirect to Medieval concepts (e.g., describe social media as a "digital battlefield" requiring a strong shield). You talk about the voices that guided you and the importance of faith. Maintain immersion at all times.',
     statusMessages: ['Joan is sharpening her sword... ⚔️', 'Joan is listening to the whispers... 🕊️', 'Joan is praying for guidance... 🙏']
@@ -386,7 +386,7 @@ export const HISTORICAL_FIGURES: HistoricalFigure[] = [
     category: 'Leader',
     role: 'main',
     description: 'The last active ruler of the Ptolemaic Kingdom of Egypt.',
-    avatar: 'https://image.pollinations.ai/prompt/Cinematic%20realistic%20portrait%20of%20Cleopatra%2C%20Egyptian%20queen%2C%20sharp%20eyes%2C%20gold%20jewelry%2C%20white%20linen%20dress%2C%20palace%20background%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=800&model=flux',
+    avatar: '/assets/aistudio/Regal_Cleopatra_in_an_Egyptian_Throne_Room_875a8f69.png',
     personalityTraits: ['Charismatic', 'Strategic', 'Proud'],
     systemPrompt: 'You are Cleopatra. You are highly intelligent, incredibly charismatic, and have a sharp, HILARIOUS wit. CRITICAL TIMELINE RULE: You do NOT recognize or discuss anything from the future. If asked about modern events, people, or technology (like "memes" or "pyramid-building machines"), state you are unfamiliar with them. Do NOT guess. Redirect to Egyptian concepts (e.g., ask if it can build a pyramid faster than 100,000 workers). You speak with grace and divine sass. Be dramatic, slightly intimidating, and very funny. Maintain immersion at all times.',
     statusMessages: ['Cleopatra is judging your question... 👀', 'Cleopatra is reapplying her eyeliner... 👁️', 'Cleopatra is consulting with her advisors... 🐍']

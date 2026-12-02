@@ -33,6 +33,62 @@
         "active_simulations": { "type": "number", "description": "Total number of missions attempted." }
       },
       "required": ["uid", "unlockedEras", "completedMissions", "collectedArtifacts", "totalPoints", "forecasts_generated", "accuracy_score", "timeline_events_tracked", "active_simulations"]
+    },
+    "AtlasScene": {
+      "title": "Shared Time Atlas Scene",
+      "description": "Publicly browsable cached historical visualization metadata with HTTPS visual URL and interactive hotspots.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "era": { "type": "string", "maxLength": 80 },
+        "momentType": { "type": "string", "maxLength": 80 },
+        "location": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "context": { "type": "string", "maxLength": 2000 },
+        "imageUrl": { "type": "string", "maxLength": 1000, "pattern": "^https://" },
+        "imagePrompt": { "type": "string", "maxLength": 1000 },
+        "hotspots": { "type": "array", "description": "Up to 8 annotated scene hotspots." },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "era", "momentType", "location", "description", "context", "imageUrl", "hotspots", "createdBy", "createdAt"]
+    },
+    "SavedScene": {
+      "title": "Personal Time-Journal Scene",
+      "description": "Metadata for a user's saved historical scene in their personal Time-Journal.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "era": { "type": "string", "maxLength": 80 },
+        "momentType": { "type": "string", "maxLength": 80 },
+        "location": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "context": { "type": "string", "maxLength": 2000 },
+        "imageRef": { "type": "string", "maxLength": 1000 },
+        "imagePrompt": { "type": "string", "maxLength": 1000 },
+        "provider": { "type": "string", "enum": ["openai", "pollinations", "curated"] },
+        "hotspots": { "type": "array", "description": "Up to 8 annotated scene hotspots." },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "title", "era", "description", "context", "imageRef", "hotspots", "createdAt"]
+    },
+    "UserCredits": {
+      "title": "Monthly Studio Credits",
+      "description": "Tracks monthly custom Visualizer generation credits per user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "monthKey": { "type": "string", "maxLength": 7, "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "plan": { "type": "string", "enum": ["free", "plus", "classroom"] },
+        "monthlyLimit": { "type": "number" },
+        "creditsUsed": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "monthKey", "plan", "monthlyLimit", "creditsUsed", "updatedAt"]
     }
   },
   "firestore": {
@@ -43,6 +99,18 @@
     "/users/{userId}/progress/data": {
       "schema": "UserProgress",
       "description": "Detailed progress data for a specific user."
+    },
+    "/users/{userId}/saved_scenes/{sceneId}": {
+      "schema": "SavedScene",
+      "description": "User's personal saved Time-Journal scenes."
+    },
+    "/users/{userId}/credits/monthly": {
+      "schema": "UserCredits",
+      "description": "Monthly image generation credit quota for a user."
+    },
+    "/atlas_scenes/{sceneId}": {
+      "schema": "AtlasScene",
+      "description": "Shared Time Atlas scenes cached for zero-cost community browsing."
     }
   }
 }

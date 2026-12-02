@@ -27,7 +27,9 @@ import {
   getDocFromServer,
   increment,
   arrayUnion,
-  serverTimestamp
+  serverTimestamp,
+  orderBy,
+  limit
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
@@ -137,6 +139,8 @@ export {
   increment,
   arrayUnion,
   serverTimestamp,
+  orderBy,
+  limit,
   firebaseConfig
 };
 export type { User };

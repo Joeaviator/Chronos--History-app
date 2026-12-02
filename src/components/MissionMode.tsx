@@ -1,14 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { BookOpen, Eye, Zap, CheckCircle2, ChevronRight, ChevronLeft, Trophy, Info, AlertCircle, Target, RotateCcw } from 'lucide-react';
-import { Mission, MissionStep, UserProgress } from '../types';
+import { BookOpen, Eye, Zap, CheckCircle2, ChevronRight, ChevronLeft, Trophy, Info, AlertCircle, RotateCcw, MessageSquare, LogIn } from 'lucide-react';
+import { Mission, UserProgress } from '../types';
 import { MISSIONS } from '../constants/missions';
+import { HISTORICAL_FIGURES } from '../constants';
+import { readLocalProgress } from '../services/ecosystemService';
 import { useApp } from './Layout';
 import { cn } from '../lib/utils';
 import { db, doc, setDoc, increment, arrayUnion, onSnapshot, handleFirestoreError, OperationType } from '../firebase';
 
 export const MissionMode: React.FC = () => {
-  const { theme, user } = useApp();
+  const { theme, user, setMode, setPreferredEra, login } = useApp();
   const [selectedMission, setSelectedMission] = useState<Mission | null>(null);
   const [currentStepId, setCurrentStepId] = useState<string | null>(null);
   const [userProgress, setUserProgress] = useState<UserProgress | null>(null);
@@ -17,9 +19,23 @@ export const MissionMode: React.FC = () => {
   const [showHint, setShowHint] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
 
-  // Load user progress from Firestore
+  // Load user progress from Firestore (or localStorage preview progress for guests)
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      const local = readLocalProgress();
+      setUserProgress({
+        uid: 'guest',
+        unlockedEras: local?.unlockedEras || ['Stone Age'],
+        completedMissions: local?.completedMissions || [],
+        collectedArtifacts: local?.collectedArtifacts || [],
+        totalPoints: Number(local?.totalPoints || 0),
+        forecasts_generated: Number(local?.forecasts_generated || 0),
+        accuracy_score: typeof local?.accuracy_score === 'number' ? local.accuracy_score : 100,
+        timeline_events_tracked: Number(local?.timeline_events_tracked || 0),
+        active_simulations: Number(local?.active_simulations || 0),
+      });
+      return;
+    }
 
     const docPath = `users/${user.uid}/progress/data`;
     const progressRef = doc(db, 'users', user.uid, 'progress', 'data');
@@ -119,35 +135,66 @@ export const MissionMode: React.FC = () => {
       await setDoc(progressRef, {
         uid: user.uid,
         active_simulations: increment(1)
-      }, { merge: true });
+      }, { merge: true }).catch(() => {});
+    } else {
+      try {
+        const existing = readLocalProgress() || {};
+        localStorage.setItem('chronos_local_progress', JSON.stringify({
+          ...existing,
+          active_simulations: Number(existing.active_simulations || 0) + 1,
+        }));
+      } catch {
+        // ignore
+      }
     }
   };
 
   const finishMission = async () => {
-    if (currentMission && user) {
-      const progressRef = doc(db, 'users', user.uid, 'progress', 'data');
-      
-      // Calculate new accuracy score (simplified: 100 if perfect, 80 if partial)
-      const isPerfect = currentStepId === 'complete-perfect' || currentStepId === 'v-complete-glory' || currentStepId === 's-complete';
-      const missionScore = isPerfect ? 100 : 80;
-      
-      const completedCount = userProgress?.completedMissions?.length ?? 0;
-      const prevAccuracy = userProgress?.accuracy_score ?? 100;
-      const newAccuracy = completedCount > 0
-        ? (prevAccuracy * completedCount + missionScore) / (completedCount + 1)
-        : missionScore;
+    if (!currentMission) return;
 
+    const isPerfect = currentStepId === 'complete-perfect' || currentStepId === 'v-complete-glory' || currentStepId === 's-complete';
+    const missionScore = isPerfect ? 100 : 80;
+    const completedCount = userProgress?.completedMissions?.length ?? 0;
+    const prevAccuracy = userProgress?.accuracy_score ?? 100;
+    const newAccuracy = completedCount > 0
+      ? (prevAccuracy * completedCount + missionScore) / (completedCount + 1)
+      : missionScore;
+    const earnedXp = missionXp + currentMission.reward.xp;
+
+    if (user) {
+      const progressRef = doc(db, 'users', user.uid, 'progress', 'data');
       await setDoc(progressRef, {
         uid: user.uid,
         completedMissions: arrayUnion(currentMission.id),
-        totalPoints: increment(missionXp + currentMission.reward.xp),
+        totalPoints: increment(earnedXp),
         accuracy_score: Math.round(newAccuracy)
-      }, { merge: true });
-
-      setSelectedMission(null);
-      setCurrentStepId(null);
-      setHistory([]);
+      }, { merge: true }).catch(() => {});
+    } else {
+      const existing = readLocalProgress() || {};
+      const nextCompleted = Array.from(new Set([...(existing.completedMissions || []), currentMission.id]));
+      const nextPoints = Number(existing.totalPoints || 0) + earnedXp;
+      const updatedLocal = {
+        ...existing,
+        completedMissions: nextCompleted,
+        totalPoints: nextPoints,
+        accuracy_score: Math.round(newAccuracy),
+      };
+      try {
+        localStorage.setItem('chronos_local_progress', JSON.stringify(updatedLocal));
+      } catch {
+        // ignore
+      }
+      setUserProgress((prev) => prev ? {
+        ...prev,
+        completedMissions: nextCompleted,
+        totalPoints: nextPoints,
+        accuracy_score: Math.round(newAccuracy),
+      } : null);
     }
+
+    setSelectedMission(null);
+    setCurrentStepId(null);
+    setHistory([]);
   };
 
   return (
@@ -162,19 +209,35 @@ export const MissionMode: React.FC = () => {
             className="space-y-8"
           >
             <div className="space-y-2">
-              <div className="flex justify-between items-end">
+              <div className="flex flex-wrap justify-between items-center gap-4">
                 <h2 className={cn(
                   "text-4xl font-black tracking-tight",
                   theme === 'futuristic' ? "text-cyan-400" : "text-amber-500 font-serif"
                 )}>
                   MISSION COMMAND
                 </h2>
-                <div className={cn(
-                  "px-4 py-2 rounded-xl border flex items-center gap-2",
-                  theme === 'futuristic' ? "bg-cyan-500/10 border-cyan-500/30 text-cyan-400" : "bg-amber-900/20 border-amber-900/30 text-amber-500"
-                )}>
-                  <Zap size={16} />
-                  <span className="text-sm font-black tracking-widest">{userProgress?.totalPoints || 0} XP</span>
+                <div className="flex items-center gap-3">
+                  {!user && (
+                    <button
+                      onClick={login}
+                      className={cn(
+                        "px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 border",
+                        theme === 'futuristic'
+                          ? "bg-cyan-500/10 border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/20"
+                          : "bg-amber-900/20 border-amber-700/40 text-amber-200 hover:bg-amber-900/40"
+                      )}
+                    >
+                      <LogIn size={14} />
+                      <span>Sign In to Sync XP</span>
+                    </button>
+                  )}
+                  <div className={cn(
+                    "px-4 py-2 rounded-xl border flex items-center gap-2",
+                    theme === 'futuristic' ? "bg-cyan-500/10 border-cyan-500/30 text-cyan-400" : "bg-amber-900/20 border-amber-900/30 text-amber-500"
+                  )}>
+                    <Zap size={16} />
+                    <span className="text-sm font-black tracking-widest">{userProgress?.totalPoints || 0} XP</span>
+                  </div>
                 </div>
               </div>
               <p className="text-lg opacity-60">Select a historical operation to begin your interactive training.</p>
@@ -411,9 +474,13 @@ export const MissionMode: React.FC = () => {
                               theme === 'futuristic' ? "border-cyan-500" : "border-amber-600"
                             )}>
                               <img 
-                                src={`https://picsum.photos/seed/${currentStep.characterHint.figureId}/100/100`} 
+                                src={
+                                  HISTORICAL_FIGURES.find(f => f.id === currentStep.characterHint?.figureId)?.avatar ||
+                                  HISTORICAL_FIGURES[0].avatar
+                                } 
                                 alt="Guide" 
                                 className="w-full h-full object-cover"
+                                referrerPolicy="no-referrer"
                               />
                             </div>
                             <div>
@@ -497,24 +564,49 @@ export const MissionMode: React.FC = () => {
               </button>
 
               {currentStep?.type === 'complete' ? (
-                <div className="flex gap-4">
+                <div className="flex flex-wrap gap-3 justify-end">
+                  <button
+                    onClick={() => {
+                      setPreferredEra(currentMission.era);
+                      setMode('visualizer');
+                    }}
+                    className={cn(
+                      "flex items-center gap-2 px-5 py-3.5 rounded-2xl font-bold transition-all border",
+                      theme === 'futuristic' ? "border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/10" : "border-amber-600/30 text-amber-300 hover:bg-amber-600/10"
+                    )}
+                  >
+                    <Eye size={18} />
+                    <span>Visualize Era</span>
+                  </button>
+                  <button
+                    onClick={() => setMode('talk')}
+                    className={cn(
+                      "flex items-center gap-2 px-5 py-3.5 rounded-2xl font-bold transition-all border",
+                      theme === 'futuristic' ? "border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/10" : "border-amber-600/30 text-amber-300 hover:bg-amber-600/10"
+                    )}
+                  >
+                    <MessageSquare size={18} />
+                    <span>Debrief in Comm-Link</span>
+                  </button>
                   <button
                     onClick={() => startMission(currentMission)}
                     className={cn(
-                      "flex items-center gap-2 px-6 py-4 rounded-2xl font-bold transition-all border-2",
+                      "flex items-center gap-2 px-5 py-3.5 rounded-2xl font-bold transition-all border",
                       theme === 'futuristic' ? "border-cyan-500/30 text-cyan-400 hover:bg-cyan-500/10" : "border-amber-600/30 text-amber-600 hover:bg-amber-600/10"
                     )}
                   >
-                    Replay Mission <RotateCcw size={20} />
+                    <RotateCcw size={18} />
+                    <span>Replay</span>
                   </button>
                   <button
                     onClick={finishMission}
                     className={cn(
-                      "flex items-center gap-2 px-8 py-4 rounded-2xl font-black uppercase tracking-widest transition-all shadow-xl",
-                      theme === 'futuristic' ? "bg-cyan-500 text-black neon-glow" : "bg-amber-600 text-black"
+                      "flex items-center gap-2 px-7 py-3.5 rounded-2xl font-black uppercase tracking-widest transition-all shadow-xl",
+                      theme === 'futuristic' ? "bg-cyan-500 text-black neon-glow" : "bg-amber-600 text-white"
                     )}
                   >
-                    Claim Rewards <Trophy size={20} />
+                    <Trophy size={18} />
+                    <span>Claim Rewards</span>
                   </button>
                 </div>
               ) : (

@@ -14,6 +14,7 @@ import {
 import {
   Send,
   User,
+  Users,
   Bot,
   ArrowLeft,
   RotateCcw,
@@ -22,8 +23,15 @@ import {
   WifiOff,
   Loader2,
   Trash2,
+  Download,
+  Copy,
+  Check,
+  Sparkles,
+  LogIn,
 } from 'lucide-react';
 import { db, doc, setDoc, increment } from '../firebase';
+import { buildStudyMarkdown, downloadStudyNotesMarkdown } from '../lib/exportStudyCard';
+import { GUEST_CHAT_LIMIT } from '../services/atlasService';
 
 const CATEGORIES: FigureCategory[] = ['Leader', 'Scientist', 'Thinker', 'Explorer', 'Artist', 'Warrior'];
 
@@ -44,7 +52,37 @@ interface FigureConnectionInfo {
   detail: string;
 }
 
-const USER_AVATAR = 'https://picsum.photos/seed/user/100/100';
+const USER_AVATAR = 'local-user-avatar';
+
+const STUDY_PROMPT_STARTERS = [
+  'Give me 3 key historical facts about your era for a school report.',
+  'What was the hardest decision or mistake you ever faced?',
+  'How would you explain your greatest idea to a curious student today?',
+];
+
+/**
+ * Formats *Gasp* / *action* and **bold** spans as bold React nodes without raw asterisks.
+ */
+function renderFormattedChatText(text: string): React.ReactNode {
+  const parts = text.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-extrabold">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <strong key={idx} className="font-extrabold">
+          {part.slice(1, -1)}
+        </strong>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
 
 function generateMessageId(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -81,12 +119,14 @@ function loadStoredConversations(storageKey: string): Record<string, ChatMessage
 }
 
 export const TalkMode: React.FC = () => {
-  const { theme, user } = useApp();
-  const storageKey = `chronos_comm_history_${user?.uid || 'guest'}`;
-  const activeFigureStorageKey = `chronos_active_figure_${user?.uid || 'guest'}`;
+  const { theme, user, login } = useApp();
+  const isSignedIn = Boolean(user?.uid);
+  const storageKey = user?.uid ? `chronos_comm_history_${user.uid}` : null;
+  const activeFigureStorageKey = user?.uid ? `chronos_active_figure_${user.uid}` : null;
 
   const [selectedCategory, setSelectedCategory] = useState<FigureCategory | 'All'>('All');
   const [activeFigureId, setActiveFigureId] = useState<string | null>(() => {
+    if (!activeFigureStorageKey) return null;
     try {
       const saved = sessionStorage.getItem(activeFigureStorageKey);
       return saved && HISTORICAL_FIGURES.some((f) => f.id === saved) ? saved : null;
@@ -96,13 +136,16 @@ export const TalkMode: React.FC = () => {
   });
   const [isSelectionOpen, setIsSelectionOpen] = useState(() => !activeFigureId);
   const [conversationsByFigure, setConversationsByFigure] = useState<Record<string, ChatMessage[]>>(() =>
-    loadStoredConversations(storageKey)
+    storageKey ? loadStoredConversations(storageKey) : {}
   );
   const [streamingTextByFigure, setStreamingTextByFigure] = useState<Record<string, string>>({});
   const [connectionByFigure, setConnectionByFigure] = useState<Record<string, FigureConnectionInfo>>({});
   const [backendConfigured, setBackendConfigured] = useState<boolean | null>(null);
   const [input, setInput] = useState('');
   const [currentStatus, setCurrentStatus] = useState('');
+  // Guest message counter resets to 0 on every page refresh (3 free messages per refresh)
+  const [guestSessionChatCount, setGuestSessionChatCount] = useState(0);
+  const [copiedNotes, setCopiedNotes] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Per-figure lock prevents duplicate sends/retries while a request is active for that figure
@@ -111,8 +154,22 @@ export const TalkMode: React.FC = () => {
   const conversationsRef = useRef(conversationsByFigure);
   conversationsRef.current = conversationsByFigure;
 
-  // Reload session history & active character when user identity changes
+  // Wipe any leftover guest chat history from storage and reload only when signed in
   useEffect(() => {
+    try {
+      sessionStorage.removeItem('chronos_comm_history_guest');
+      sessionStorage.removeItem('chronos_active_figure_guest');
+    } catch {
+      // ignore
+    }
+
+    if (!storageKey || !activeFigureStorageKey) {
+      setConversationsByFigure({});
+      setActiveFigureId(null);
+      setIsSelectionOpen(true);
+      return;
+    }
+
     setConversationsByFigure(loadStoredConversations(storageKey));
     try {
       const savedFig = sessionStorage.getItem(activeFigureStorageKey);
@@ -127,8 +184,9 @@ export const TalkMode: React.FC = () => {
     }
   }, [storageKey, activeFigureStorageKey]);
 
-  // Persist active figure safely so page refresh returns to the ongoing conversation
+  // Persist active figure only for signed-in users
   useEffect(() => {
+    if (!activeFigureStorageKey) return;
     try {
       if (activeFigureId) {
         sessionStorage.setItem(activeFigureStorageKey, activeFigureId);
@@ -140,8 +198,9 @@ export const TalkMode: React.FC = () => {
     }
   }, [activeFigureId, activeFigureStorageKey]);
 
-  // Persist session history safely
+  // Persist conversation history only for signed-in users (guests have no saved chat history)
   useEffect(() => {
+    if (!storageKey) return;
     try {
       sessionStorage.setItem(storageKey, JSON.stringify(conversationsByFigure));
     } catch {
@@ -302,6 +361,9 @@ export const TalkMode: React.FC = () => {
 
         setBackendConfigured(true);
         setFigureConnection(figureId, 'connected', 'Link Active');
+        if (!isSignedIn) {
+          setGuestSessionChatCount((prev) => prev + 1);
+        }
         trackForecastSuccess();
       } catch (err) {
         const errorMessage =
@@ -332,19 +394,25 @@ export const TalkMode: React.FC = () => {
         });
       }
     },
-    [setFigureConnection, trackForecastSuccess]
+    [setFigureConnection, trackForecastSuccess, isSignedIn]
   );
 
-  const handleSend = async () => {
-    if (!input.trim() || !activeFigure) return;
-    if (inFlightRef.current[activeFigure.id]) return;
+  const guestLimitReached = !isSignedIn && guestSessionChatCount >= GUEST_CHAT_LIMIT;
 
-    const userMsg = input.trim();
+  const sendTextMessage = async (textOverride?: string) => {
+    const raw = typeof textOverride === 'string' ? textOverride : input;
+    if (!raw.trim() || !activeFigure) return;
+    if (inFlightRef.current[activeFigure.id]) return;
+    if (guestLimitReached) return;
+
+    const userMsg = raw.trim();
     const userMsgId = generateMessageId('usr');
     const currentThread = conversationsRef.current[activeFigure.id] || [];
     const historyTurns = buildCleanHistory(currentThread);
 
-    setInput('');
+    if (typeof textOverride !== 'string') {
+      setInput('');
+    }
 
     const newUserMessage: ChatMessage = {
       id: userMsgId,
@@ -362,6 +430,40 @@ export const TalkMode: React.FC = () => {
     }));
 
     await executeTransmission(activeFigure.id, userMsgId, userMsg, historyTurns);
+  };
+
+  const handleSend = () => sendTextMessage();
+
+  const handleCopyNotes = async () => {
+    if (!activeFigure || messages.length === 0) return;
+    const md = buildStudyMarkdown(
+      activeFigure.name,
+      activeFigure.period,
+      activeFigure.description,
+      messages
+    );
+    try {
+      await navigator.clipboard.writeText(md);
+      setCopiedNotes(true);
+      setTimeout(() => setCopiedNotes(false), 2000);
+    } catch {
+      downloadStudyNotesMarkdown(
+        activeFigure.name,
+        activeFigure.period,
+        activeFigure.description,
+        messages
+      );
+    }
+  };
+
+  const handleDownloadNotes = () => {
+    if (!activeFigure || messages.length === 0) return;
+    downloadStudyNotesMarkdown(
+      activeFigure.name,
+      activeFigure.period,
+      activeFigure.description,
+      messages
+    );
   };
 
   const handleRetryMessage = async (msgId: string) => {
@@ -465,14 +567,15 @@ export const TalkMode: React.FC = () => {
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.9 }}
-                  transition={{ delay: i * 0.05 }}
-                  whileHover={{ y: -10, scale: 1.02 }}
+                  transition={{ duration: 0.45, delay: i * 0.05, ease: [0.16, 1, 0.3, 1] }}
+                  whileHover={{ y: -8, scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
                   onClick={() => {
                     setActiveFigureId(figure.id);
                     setIsSelectionOpen(false);
                   }}
                   className={cn(
-                    'p-8 rounded-[40px] text-left transition-all group relative overflow-hidden flex flex-col gap-6',
+                    'p-8 rounded-[40px] text-left transition-all group relative overflow-hidden flex flex-col gap-6 sheen-hover',
                     theme === 'futuristic' ? 'hologram-panel' : 'temple-panel'
                   )}
                 >
@@ -560,30 +663,24 @@ export const TalkMode: React.FC = () => {
     );
   }
 
+  const selectFigure = (figureId: string) => {
+    if (!isSignedIn) {
+      // Guests do not keep cross-character chat history
+      setConversationsByFigure({});
+    }
+    setActiveFigureId(figureId);
+    setIsSelectionOpen(false);
+  };
+
+  const leaveConversationToHub = () => {
+    if (!isSignedIn) {
+      setConversationsByFigure({});
+    }
+    setActiveFigureId(null);
+  };
+
   return (
-    <div className="h-screen flex flex-col relative">
-      {/* Floating Reopen Button */}
-      <AnimatePresence>
-        {!isSelectionOpen && (
-          <motion.button
-            initial={{ opacity: 0, x: 50 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 50 }}
-            onClick={() => setIsSelectionOpen(true)}
-            className={cn(
-              'fixed right-8 top-24 z-50 p-4 rounded-full shadow-2xl transition-all group',
-              theme === 'futuristic'
-                ? 'hologram-panel text-cyan-400 neon-glow'
-                : 'temple-panel text-amber-500 torch-glow'
-            )}
-          >
-            <User size={24} />
-            <span className="absolute right-full mr-4 top-1/2 -translate-y-1/2 px-3 py-1.5 rounded-lg bg-black/80 text-white text-[10px] uppercase tracking-widest opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
-              Switch Character
-            </span>
-          </motion.button>
-        )}
-      </AnimatePresence>
+    <div className="h-full min-h-0 flex flex-col relative">
 
       {/* Character Selection Overlay */}
       <AnimatePresence>
@@ -603,9 +700,7 @@ export const TalkMode: React.FC = () => {
               <div className="flex items-center justify-between mb-8">
                 <div className="flex items-center gap-6">
                   <button
-                    onClick={() => {
-                      setActiveFigureId(null);
-                    }}
+                    onClick={leaveConversationToHub}
                     className={cn(
                       'p-3 rounded-xl transition-all',
                       theme === 'futuristic'
@@ -665,10 +760,7 @@ export const TalkMode: React.FC = () => {
                 {filteredFigures.map((figure) => (
                   <button
                     key={figure.id}
-                    onClick={() => {
-                      setActiveFigureId(figure.id);
-                      setIsSelectionOpen(false);
-                    }}
+                    onClick={() => selectFigure(figure.id)}
                     className={cn(
                       'p-8 rounded-[32px] transition-all duration-300 text-left group relative border-2',
                       activeFigureId === figure.id
@@ -730,105 +822,137 @@ export const TalkMode: React.FC = () => {
       </AnimatePresence>
 
       {/* Maximized Chat Area */}
-      <div className="flex-1 flex flex-col max-w-5xl mx-auto w-full px-4 pt-10 pb-32 relative">
+      <div className="flex-1 min-h-0 flex flex-col max-w-5xl mx-auto w-full px-4 pt-3 pb-4 gap-3 relative">
+        {/* Solid Non-Overlapping Active Figure Header Bar */}
         <div
-          ref={scrollRef}
           className={cn(
-            'flex-1 overflow-y-auto p-10 space-y-12 rounded-[40px] relative scroll-smooth',
+            'shrink-0 flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl border backdrop-blur-xl relative z-20',
             theme === 'futuristic'
-              ? 'bg-black/40 border border-white/5'
-              : 'bg-black/20 border border-amber-900/20'
+              ? 'bg-[#080d14]/95 border-cyan-500/20 shadow-lg'
+              : 'bg-[#1a130c]/95 border-amber-800/30 shadow-lg'
           )}
         >
-          {/* Background Texture */}
-          <div className="absolute inset-0 pointer-events-none opacity-5">
-            {theme === 'futuristic' ? (
-              <div className="w-full h-full bg-[url('https://www.transparenttextures.com/patterns/grid-me.png')]" />
-            ) : (
-              <div className="w-full h-full bg-[url('https://www.transparenttextures.com/patterns/old-map.png')]" />
-            )}
-          </div>
-
-          {/* Active Figure Info + Real Connection Status */}
-          <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-4 mb-8 pb-4 border-b border-white/5 backdrop-blur-md bg-black/30 -mx-4 px-4 pt-2 rounded-2xl">
-            <div className="flex items-center gap-4">
-              <button
-                onClick={() => setActiveFigureId(null)}
-                title="Back to Character Hub"
+          <div className="flex items-center gap-3.5 min-w-0">
+            <button
+              onClick={leaveConversationToHub}
+              title="Back to Character Hub"
+              className={cn(
+                'p-2.5 rounded-xl transition-all shrink-0',
+                theme === 'futuristic'
+                  ? 'bg-white/5 text-white hover:bg-cyan-500/20'
+                  : 'bg-amber-900/20 text-amber-100 hover:bg-amber-900/40'
+              )}
+            >
+              <ArrowLeft size={18} />
+            </button>
+            <div className="relative shrink-0">
+              <img
+                src={activeFigure?.avatar}
+                alt={activeFigure?.name}
                 className={cn(
-                  'p-2.5 rounded-xl transition-all',
-                  theme === 'futuristic'
-                    ? 'bg-white/5 text-white hover:bg-cyan-500/20'
-                    : 'bg-amber-900/20 text-amber-100 hover:bg-amber-900/40'
+                  'w-11 h-11 rounded-xl object-cover border visual-style',
+                  theme === 'futuristic' ? 'border-cyan-500' : 'border-amber-600'
                 )}
-              >
-                <ArrowLeft size={18} />
-              </button>
-              <div className="relative">
-                <img
-                  src={activeFigure?.avatar}
-                  alt={activeFigure?.name}
-                  className={cn(
-                    'w-12 h-12 rounded-xl object-cover border visual-style',
-                    theme === 'futuristic' ? 'border-cyan-500' : 'border-amber-600'
-                  )}
-                  referrerPolicy="no-referrer"
-                />
-                <div
-                  className={cn(
-                    'absolute -bottom-1 -right-1 w-3 h-3 rounded-full border-2 border-black',
-                    activeConnection.state === 'connected' && 'bg-emerald-500',
-                    (activeConnection.state === 'connecting' || activeConnection.state === 'retrying') &&
-                      'bg-amber-400 animate-pulse',
-                    activeConnection.state === 'error' && 'bg-red-500'
-                  )}
-                />
-              </div>
-              <div>
-                <p
-                  className={cn(
-                    'font-black text-sm',
-                    theme === 'futuristic' ? 'text-white' : 'text-amber-100'
-                  )}
-                >
-                  {activeFigure?.name}
-                </p>
-                <p className="text-[10px] uppercase tracking-[0.2em] opacity-60 font-bold">
-                  {currentStatus}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              {/* Connection Status Indicator */}
+                referrerPolicy="no-referrer"
+              />
               <div
                 className={cn(
-                  'flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-bold border',
-                  activeConnection.state === 'connected' &&
-                    'bg-emerald-500/10 border-emerald-500/30 text-emerald-300',
+                  'absolute -bottom-1 -right-1 w-3 h-3 rounded-full border-2 border-black',
+                  activeConnection.state === 'connected' && 'bg-emerald-500',
                   (activeConnection.state === 'connecting' || activeConnection.state === 'retrying') &&
-                    'bg-amber-500/10 border-amber-500/30 text-amber-300',
-                  activeConnection.state === 'error' &&
-                    'bg-red-500/10 border-red-500/40 text-red-300'
+                    'bg-amber-400 animate-pulse',
+                  activeConnection.state === 'error' && 'bg-red-500'
+                )}
+              />
+            </div>
+            <div className="min-w-0">
+              <p
+                className={cn(
+                  'font-black text-sm truncate',
+                  theme === 'futuristic' ? 'text-white' : 'text-amber-100'
                 )}
               >
-                {activeConnection.state === 'connected' && <Wifi size={13} />}
-                {(activeConnection.state === 'connecting' || activeConnection.state === 'retrying') && (
-                  <Loader2 size={13} className="animate-spin" />
-                )}
-                {activeConnection.state === 'error' && <WifiOff size={13} />}
-                <span className="max-w-[220px] truncate">
-                  {activeConnection.state === 'connected'
-                    ? 'Link Active'
-                    : activeConnection.state === 'connecting'
-                      ? 'Transmitting...'
-                      : activeConnection.state === 'retrying'
-                        ? activeConnection.detail
-                        : 'Connection Interrupted'}
-                </span>
-              </div>
+                {activeFigure?.name}
+              </p>
+              <p className="text-[10px] uppercase tracking-[0.18em] opacity-60 font-bold truncate">
+                {currentStatus}
+              </p>
+            </div>
+          </div>
 
-              {messages.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Connection Status Indicator */}
+            <div
+              className={cn(
+                'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold border',
+                activeConnection.state === 'connected' &&
+                  'bg-emerald-500/10 border-emerald-500/30 text-emerald-300',
+                (activeConnection.state === 'connecting' || activeConnection.state === 'retrying') &&
+                  'bg-amber-500/10 border-amber-500/30 text-amber-300',
+                activeConnection.state === 'error' &&
+                  'bg-red-500/10 border-red-500/40 text-red-300'
+              )}
+            >
+              {activeConnection.state === 'connected' && <Wifi size={13} />}
+              {(activeConnection.state === 'connecting' || activeConnection.state === 'retrying') && (
+                <Loader2 size={13} className="animate-spin" />
+              )}
+              {activeConnection.state === 'error' && <WifiOff size={13} />}
+              <span className="max-w-[190px] truncate">
+                {activeConnection.state === 'connected'
+                  ? 'Link Active'
+                  : activeConnection.state === 'connecting'
+                    ? 'Transmitting...'
+                    : activeConnection.state === 'retrying'
+                      ? activeConnection.detail
+                      : 'Connection Interrupted'}
+              </span>
+            </div>
+
+            <button
+              onClick={() => setIsSelectionOpen((prev) => !prev)}
+              title="Switch Historical Figure"
+              className={cn(
+                'p-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all',
+                theme === 'futuristic'
+                  ? 'border-white/10 text-cyan-300 hover:bg-cyan-500/15'
+                  : 'border-amber-800/40 text-amber-200 hover:bg-amber-900/30'
+              )}
+            >
+              <Users size={14} />
+              <span className="hidden md:inline">Switch</span>
+            </button>
+
+            {messages.length > 0 && (
+              <>
+                <button
+                  onClick={handleCopyNotes}
+                  title="Copy interview transcript as Markdown"
+                  className={cn(
+                    'p-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all',
+                    theme === 'futuristic'
+                      ? 'border-white/10 text-white/70 hover:text-white hover:bg-white/10'
+                      : 'border-amber-900/30 text-amber-200/80 hover:text-amber-100 hover:bg-amber-900/30'
+                  )}
+                >
+                  {copiedNotes ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                  <span className="hidden lg:inline">{copiedNotes ? 'Copied' : 'Copy'}</span>
+                </button>
+
+                <button
+                  onClick={handleDownloadNotes}
+                  title="Download study sheet (.md)"
+                  className={cn(
+                    'p-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all',
+                    theme === 'futuristic'
+                      ? 'border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/15'
+                      : 'border-amber-700/40 text-amber-300 hover:bg-amber-900/30'
+                  )}
+                >
+                  <Download size={14} />
+                  <span className="hidden sm:inline">Study Sheet</span>
+                </button>
+
                 <button
                   onClick={handleClearActiveChat}
                   disabled={isTyping}
@@ -844,25 +968,68 @@ export const TalkMode: React.FC = () => {
                   <Trash2 size={14} />
                   <span className="hidden sm:inline">Clear</span>
                 </button>
-              )}
-            </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div
+          ref={scrollRef}
+          className={cn(
+            'flex-1 min-h-0 overflow-y-auto p-6 md:p-8 space-y-6 rounded-[28px] relative scroll-smooth',
+            theme === 'futuristic'
+              ? 'bg-black/45 border border-white/10'
+              : 'bg-black/25 border border-amber-900/25'
+          )}
+        >
+          {/* Background Texture */}
+          <div className="fixed inset-0 pointer-events-none opacity-5">
+            {theme === 'futuristic' ? (
+              <div className="w-full h-full bg-[url('https://www.transparenttextures.com/patterns/grid-me.png')]" />
+            ) : (
+              <div className="w-full h-full bg-[url('https://www.transparenttextures.com/patterns/old-map.png')]" />
+            )}
           </div>
 
           {messages.length === 0 && (
-            <div className="text-center py-32 opacity-20 flex flex-col items-center gap-6">
+            <div className="text-center py-16 md:py-24 flex flex-col items-center gap-6 relative z-10">
               <div
                 className={cn(
-                  'p-8 rounded-full',
+                  'p-7 rounded-full opacity-50',
                   theme === 'futuristic'
                     ? 'bg-cyan-500/10 text-cyan-400'
                     : 'bg-amber-800/10 text-amber-500'
                 )}
               >
-                <Bot size={64} className="animate-bounce" />
+                <Bot size={52} />
               </div>
-              <p className="text-2xl font-black tracking-[0.3em] uppercase">
-                {theme === 'futuristic' ? 'Ready to Chat' : 'The Ancestors Await'}
-              </p>
+              <div className="space-y-2">
+                <p className="text-2xl font-black tracking-[0.2em] uppercase opacity-60">
+                  {theme === 'futuristic' ? 'Ready to Chat' : 'The Ancestors Await'}
+                </p>
+                <p className="text-xs opacity-50 max-w-md mx-auto">
+                  Ask a question for research, homework, or curiosity — or pick a starter below.
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-center gap-2.5 max-w-2xl">
+                {STUDY_PROMPT_STARTERS.map((starter, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => sendTextMessage(starter)}
+                    disabled={isTyping || guestLimitReached}
+                    className={cn(
+                      'px-4 py-2.5 rounded-xl border text-xs font-medium text-left flex items-center gap-2 transition-all',
+                      theme === 'futuristic'
+                        ? 'bg-cyan-500/10 border-cyan-500/25 text-cyan-200 hover:bg-cyan-500/20'
+                        : 'bg-amber-900/20 border-amber-700/30 text-amber-100 hover:bg-amber-900/40',
+                      (isTyping || guestLimitReached) && 'opacity-40 cursor-not-allowed'
+                    )}
+                  >
+                    <Sparkles size={13} className="shrink-0" />
+                    <span>{starter}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 
@@ -877,21 +1044,28 @@ export const TalkMode: React.FC = () => {
               )}
             >
               <div className="flex-shrink-0">
-                <img
-                  src={msg.avatar}
-                  alt={msg.senderName}
-                  className={cn(
-                    'w-16 h-16 rounded-2xl object-cover border-2 shadow-2xl visual-style',
-                    msg.role === 'user'
-                      ? theme === 'futuristic'
-                        ? 'border-purple-500'
-                        : 'border-amber-900'
-                      : theme === 'futuristic'
-                        ? 'border-cyan-500'
-                        : 'border-amber-600'
-                  )}
-                  referrerPolicy="no-referrer"
-                />
+                {msg.role === 'user' ? (
+                  <div
+                    className={cn(
+                      'w-16 h-16 rounded-2xl border-2 shadow-2xl flex items-center justify-center',
+                      theme === 'futuristic'
+                        ? 'bg-purple-600/20 border-purple-500 text-purple-300'
+                        : 'bg-amber-900/40 border-amber-800 text-amber-200'
+                    )}
+                  >
+                    <User size={26} />
+                  </div>
+                ) : (
+                  <img
+                    src={msg.avatar}
+                    alt={msg.senderName}
+                    className={cn(
+                      'w-16 h-16 rounded-2xl object-cover border-2 shadow-2xl visual-style',
+                      theme === 'futuristic' ? 'border-cyan-500' : 'border-amber-600'
+                    )}
+                    referrerPolicy="no-referrer"
+                  />
+                )}
               </div>
               <div className="flex flex-col gap-2">
                 <span
@@ -904,7 +1078,7 @@ export const TalkMode: React.FC = () => {
                 </span>
                 <div
                   className={cn(
-                    'p-8 rounded-[32px] shadow-2xl transition-all text-xl leading-relaxed',
+                    'p-6 md:p-7 rounded-[28px] shadow-2xl transition-all text-base md:text-lg leading-relaxed whitespace-pre-wrap',
                     msg.role === 'user'
                       ? theme === 'futuristic'
                         ? 'bg-purple-600 text-white'
@@ -915,7 +1089,7 @@ export const TalkMode: React.FC = () => {
                     msg.status === 'failed' && 'border-2 border-red-400/70 opacity-90'
                   )}
                 >
-                  {msg.text}
+                  {renderFormattedChatText(msg.text)}
                 </div>
 
                 {msg.role === 'user' && msg.status === 'failed' && (
@@ -961,38 +1135,41 @@ export const TalkMode: React.FC = () => {
                   </span>
                   <div
                     className={cn(
-                      'p-8 rounded-[32px] shadow-2xl text-xl leading-relaxed',
+                      'p-6 md:p-7 rounded-[28px] shadow-2xl text-base md:text-lg leading-relaxed whitespace-pre-wrap',
                       theme === 'futuristic'
                         ? 'hologram-panel bg-white/5 text-white'
                         : 'temple-panel bg-[#2a2118] text-amber-100'
                     )}
                   >
-                    {streamingText}
+                    {renderFormattedChatText(streamingText)}
                     <span className="inline-block w-2 h-5 ml-1 bg-current animate-pulse align-middle" />
                   </div>
                 </div>
               ) : (
                 <div
                   className={cn(
-                    'flex gap-3 items-center p-8 rounded-[32px]',
+                    'flex gap-3 items-center px-6 py-5 rounded-[32px]',
                     theme === 'futuristic' ? 'hologram-panel bg-white/5' : 'temple-panel bg-white/5'
                   )}
                 >
                   <motion.div
-                    animate={{ scale: [1, 1.5, 1], opacity: [0.4, 1, 0.4] }}
+                    animate={{ scale: [1, 1.4, 1], opacity: [0.4, 1, 0.4] }}
                     transition={{ repeat: Infinity, duration: 1 }}
-                    className="w-3 h-3 rounded-full bg-cyan-400"
+                    className={cn('w-2.5 h-2.5 rounded-full', theme === 'futuristic' ? 'bg-cyan-400' : 'bg-amber-400')}
                   />
                   <motion.div
-                    animate={{ scale: [1, 1.5, 1], opacity: [0.4, 1, 0.4] }}
+                    animate={{ scale: [1, 1.4, 1], opacity: [0.4, 1, 0.4] }}
                     transition={{ repeat: Infinity, duration: 1, delay: 0.2 }}
-                    className="w-3 h-3 rounded-full bg-cyan-400"
+                    className={cn('w-2.5 h-2.5 rounded-full', theme === 'futuristic' ? 'bg-cyan-400' : 'bg-amber-400')}
                   />
                   <motion.div
-                    animate={{ scale: [1, 1.5, 1], opacity: [0.4, 1, 0.4] }}
+                    animate={{ scale: [1, 1.4, 1], opacity: [0.4, 1, 0.4] }}
                     transition={{ repeat: Infinity, duration: 1, delay: 0.4 }}
-                    className="w-3 h-3 rounded-full bg-cyan-400"
+                    className={cn('w-2.5 h-2.5 rounded-full', theme === 'futuristic' ? 'bg-cyan-400' : 'bg-amber-400')}
                   />
+                  <span className="ml-2 text-xs font-medium opacity-70">
+                    {activeConnection.detail || 'Connecting to historical relay...'}
+                  </span>
                 </div>
               )}
             </div>
@@ -1000,44 +1177,72 @@ export const TalkMode: React.FC = () => {
         </div>
 
         {/* Spacious Input Area */}
-        <div className="absolute bottom-10 inset-x-4">
-          <div className="relative group max-w-5xl mx-auto w-full">
-            <div
-              className={cn(
-                'absolute -inset-1 rounded-[32px] blur opacity-20 group-hover:opacity-40 transition duration-1000',
-                theme === 'futuristic' ? 'bg-cyan-500' : 'bg-amber-600'
-              )}
-            />
-            <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-              placeholder={
-                theme === 'futuristic'
-                  ? `Message ${activeFigure?.name}...`
-                  : `Speak with ${activeFigure?.name}...`
-              }
-              className={cn(
-                'w-full p-8 pr-24 rounded-[32px] outline-none transition-all relative z-10 text-xl',
-                theme === 'futuristic'
-                  ? 'bg-black/80 text-white border border-cyan-500/30 focus:border-cyan-400 focus:neon-glow font-mono'
-                  : 'bg-[#1a140e] text-amber-100 border border-amber-800/40 focus:border-amber-500 focus:torch-glow italic'
-              )}
-            />
-            <button
-              onClick={handleSend}
-              disabled={!input.trim() || isTyping}
-              className={cn(
-                'absolute right-6 top-1/2 -translate-y-1/2 p-4 rounded-2xl transition-all z-20',
-                theme === 'futuristic'
-                  ? 'bg-cyan-500 text-black hover:bg-cyan-400 neon-glow'
-                  : 'bg-amber-600 text-black hover:bg-amber-500 torch-glow',
-                (!input.trim() || isTyping) && 'opacity-50 cursor-not-allowed'
-              )}
-            >
-              <Send size={32} />
-            </button>
+        <div className="shrink-0 w-full">
+          <div className="max-w-5xl mx-auto w-full space-y-2.5">
+            {!isSignedIn && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 rounded-xl bg-black/75 border border-white/10 text-xs">
+                <span className="opacity-80">
+                  {guestLimitReached
+                    ? `Guest preview limit reached (${GUEST_CHAT_LIMIT}/${GUEST_CHAT_LIMIT}). Sign in with Passport for unlimited chat & saved history.`
+                    : `Guest mode: ${Math.max(0, GUEST_CHAT_LIMIT - guestSessionChatCount)} of ${GUEST_CHAT_LIMIT} messages left • Chat history not saved`}
+                </span>
+                <button
+                  onClick={login}
+                  className={cn(
+                    'px-3 py-1 rounded-lg font-black uppercase tracking-wider text-[11px] flex items-center gap-1.5',
+                    theme === 'futuristic'
+                      ? 'bg-cyan-500 text-black hover:bg-cyan-400'
+                      : 'bg-amber-600 text-white hover:bg-amber-500'
+                  )}
+                >
+                  <LogIn size={12} />
+                  <span>Login with Passport</span>
+                </button>
+              </div>
+            )}
+
+            <div className="relative group w-full">
+              <div
+                className={cn(
+                  'absolute -inset-1 rounded-[32px] blur opacity-20 group-hover:opacity-40 transition duration-1000',
+                  theme === 'futuristic' ? 'bg-cyan-500' : 'bg-amber-600'
+                )}
+              />
+              <input
+                type="text"
+                value={input}
+                disabled={guestLimitReached}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+                placeholder={
+                  guestLimitReached
+                    ? 'Sign in with StarVortex Passport to continue chatting...'
+                    : theme === 'futuristic'
+                      ? `Message ${activeFigure?.name}...`
+                      : `Speak with ${activeFigure?.name}...`
+                }
+                className={cn(
+                  'w-full p-7 pr-24 rounded-[32px] outline-none transition-all relative z-10 text-lg md:text-xl',
+                  theme === 'futuristic'
+                    ? 'bg-black/85 text-white border border-cyan-500/30 focus:border-cyan-400 focus:neon-glow font-mono'
+                    : 'bg-[#1a140e] text-amber-100 border border-amber-800/40 focus:border-amber-500 focus:torch-glow italic',
+                  guestLimitReached && 'opacity-60 cursor-not-allowed'
+                )}
+              />
+              <button
+                onClick={guestLimitReached ? login : handleSend}
+                disabled={!guestLimitReached && (!input.trim() || isTyping)}
+                className={cn(
+                  'absolute right-5 top-1/2 -translate-y-1/2 p-4 rounded-2xl transition-all z-20',
+                  theme === 'futuristic'
+                    ? 'bg-cyan-500 text-black hover:bg-cyan-400 neon-glow'
+                    : 'bg-amber-600 text-black hover:bg-amber-500 torch-glow',
+                  !guestLimitReached && (!input.trim() || isTyping) && 'opacity-50 cursor-not-allowed'
+                )}
+              >
+                {guestLimitReached ? <LogIn size={26} /> : <Send size={28} />}
+              </button>
+            </div>
           </div>
         </div>
       </div>

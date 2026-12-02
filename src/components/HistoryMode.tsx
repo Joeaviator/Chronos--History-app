@@ -4,18 +4,87 @@ import { useApp } from './Layout';
 import { cn } from '../lib/utils';
 import { HISTORY_EVENTS, ERAS } from '../constants';
 import { HistoryEvent, TimelinePeriod, Era } from '../types';
-import { Info, MapPin, X, Sparkles, ChevronLeft, ChevronRight, Clock, Rocket, MessageSquare, Sword, Home, History } from 'lucide-react';
+import { Info, MapPin, X, Sparkles, ChevronLeft, ChevronRight, Clock, Rocket, MessageSquare, Sword, Home, History, Eye } from 'lucide-react';
 
 import { db, doc, setDoc, increment, arrayUnion } from '../firebase';
 
 export const HistoryMode: React.FC = () => {
-  const { theme, setMode, user } = useApp();
+  const { theme, setMode, setPreferredEra, user, timelineState } = useApp();
   const [selectedEra, setSelectedEra] = useState<Era | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<HistoryEvent | null>(null);
   const [activeFact, setActiveFact] = useState<{ label: string; fact: string } | null>(null);
   const [randomFact, setRandomFact] = useState<string | null>(null);
   const [factIndex, setFactIndex] = useState(0);
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const [isDraggingScrubber, setIsDraggingScrubber] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const nodeRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  const updateScrollProgress = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const max = el.scrollWidth - el.clientWidth;
+    setScrollProgress(max > 0 ? Math.min(1, Math.max(0, el.scrollLeft / max)) : 0);
+  };
+
+  useEffect(() => {
+    const { setJumpToStart, setJumpToEnd, setScrollToEra } = timelineState;
+    setJumpToStart(() => () => {
+      scrollRef.current?.scrollTo({ left: 0, behavior: 'smooth' });
+    });
+    setJumpToEnd(() => () => {
+      const el = scrollRef.current;
+      if (el) el.scrollTo({ left: el.scrollWidth - el.clientWidth, behavior: 'smooth' });
+    });
+    setScrollToEra(() => (id: string) => {
+      const node = nodeRefs.current[id];
+      node?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    });
+  }, []);
+
+  useEffect(() => {
+    updateScrollProgress();
+    window.addEventListener('resize', updateScrollProgress);
+    return () => window.removeEventListener('resize', updateScrollProgress);
+  }, [selectedEra, selectedEvent]);
+
+  const scrubToClientX = (clientX: number) => {
+    const track = trackRef.current;
+    const scroller = scrollRef.current;
+    if (!track || !scroller) return;
+    const rect = track.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
+    const max = scroller.scrollWidth - scroller.clientWidth;
+    scroller.scrollLeft = ratio * max;
+    setScrollProgress(ratio);
+  };
+
+  useEffect(() => {
+    if (!isDraggingScrubber) return;
+    const onMove = (e: PointerEvent) => scrubToClientX(e.clientX);
+    const onUp = () => setIsDraggingScrubber(false);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [isDraggingScrubber]);
+
+  const handleTimelineWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      el.scrollLeft += e.deltaY;
+    }
+  };
+
+  const nudgeTimeline = (dir: -1 | 1) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * Math.max(320, el.clientWidth * 0.45), behavior: 'smooth' });
+  };
 
   // Track event exploration and unlocked eras
   useEffect(() => {
@@ -469,10 +538,18 @@ export const HistoryMode: React.FC = () => {
                 theme={theme}
               />
               <EraActionButton 
+                icon={<Eye size={24} />} 
+                label="Visualize Era" 
+                onClick={() => {
+                  setPreferredEra(selectedEra.title);
+                  setMode('visualizer');
+                }}
+                theme={theme}
+              />
+              <EraActionButton 
                 icon={<Sword size={24} />} 
                 label="Start Mission" 
-                onClick={() => {}}
-                disabled
+                onClick={() => setMode('mission')}
                 theme={theme}
               />
             </div>
@@ -550,6 +627,8 @@ export const HistoryMode: React.FC = () => {
       {/* Horizontal Timeline */}
       <div 
         ref={scrollRef}
+        onScroll={updateScrollProgress}
+        onWheel={handleTimelineWheel}
         className="flex-1 overflow-x-auto overflow-y-hidden no-scrollbar flex items-center px-[20vw] relative"
       >
         {/* Connecting Line */}
@@ -560,15 +639,122 @@ export const HistoryMode: React.FC = () => {
 
         <div className="flex gap-32 items-center relative z-10 py-20">
           {ERAS.map((era, i) => (
-            <TimelineNode 
-              key={era.id} 
-              era={era} 
-              index={i}
-              isActive={selectedEra?.id === era.id}
-              onClick={() => setSelectedEra(era)}
-            />
+            <div
+              key={era.id}
+              ref={(el) => { nodeRefs.current[era.id] = el; }}
+            >
+              <TimelineNode 
+                era={era} 
+                index={i}
+                isActive={selectedEra?.id === era.id}
+                onClick={() => setSelectedEra(era)}
+              />
+            </div>
           ))}
         </div>
+      </div>
+
+      {/* Custom Chronos Temporal Scrubber Bar (Replaces native horizontal scrollbar) */}
+      <div className="px-6 md:px-12 py-3 relative z-30 flex items-center gap-4">
+        <button
+          onClick={() => nudgeTimeline(-1)}
+          aria-label="Scroll earlier in history"
+          className={cn(
+            "p-2 rounded-lg border transition-colors shrink-0",
+            theme === 'futuristic'
+              ? "bg-black/50 border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/20"
+              : "bg-[#1a140e]/70 border-amber-700/40 text-amber-300 hover:bg-amber-900/40"
+          )}
+        >
+          <ChevronLeft size={16} />
+        </button>
+
+        <div
+          ref={trackRef}
+          onPointerDown={(e) => {
+            setIsDraggingScrubber(true);
+            scrubToClientX(e.clientX);
+          }}
+          role="slider"
+          aria-label="Timeline horizontal scrubber"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(scrollProgress * 100)}
+          tabIndex={0}
+          className="relative flex-1 h-7 flex items-center cursor-pointer select-none group"
+        >
+          {/* Base Track Rail */}
+          <div
+            className={cn(
+              "w-full h-1.5 rounded-full relative overflow-hidden",
+              theme === 'futuristic' ? "bg-cyan-950/80 border border-cyan-500/25" : "bg-amber-950/80 border border-amber-800/40"
+            )}
+          >
+            {/* Active Progress Fill */}
+            <div
+              className={cn(
+                "h-full rounded-full transition-[width] duration-75",
+                theme === 'futuristic'
+                  ? "bg-gradient-to-r from-cyan-500/70 to-cyan-300"
+                  : "bg-gradient-to-r from-amber-700 to-amber-400"
+              )}
+              style={{ width: `${Math.max(4, scrollProgress * 100)}%` }}
+            />
+          </div>
+
+          {/* Era Tick Markers along rail */}
+          <div className="absolute inset-x-0 flex items-center justify-between pointer-events-none px-1">
+            {ERAS.map((era, idx) => {
+              const tickRatio = ERAS.length > 1 ? idx / (ERAS.length - 1) : 0;
+              const passed = scrollProgress >= tickRatio - 0.04;
+              return (
+                <button
+                  key={era.id}
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    nodeRefs.current[era.id]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+                  }}
+                  title={`${era.title} (${era.yearRange})`}
+                  className={cn(
+                    "pointer-events-auto w-2.5 h-2.5 rounded-full transition-transform hover:scale-150",
+                    passed
+                      ? theme === 'futuristic'
+                        ? "bg-cyan-300 shadow-[0_0_8px_rgba(34,211,238,0.8)]"
+                        : "bg-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.8)]"
+                      : "bg-white/25 hover:bg-white/60"
+                  )}
+                />
+              );
+            })}
+          </div>
+
+          {/* Glowing Chronos Scrubber Thumb */}
+          <div
+            className={cn(
+              "absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-10 h-3.5 rounded-full border-2 pointer-events-none transition-transform duration-75",
+              isDraggingScrubber ? "scale-110" : "group-hover:scale-105",
+              theme === 'futuristic'
+                ? "bg-cyan-400 border-white shadow-[0_0_16px_rgba(34,211,238,0.9)]"
+                : "bg-amber-500 border-amber-100 shadow-[0_0_14px_rgba(245,158,11,0.85)]"
+            )}
+            style={{ left: `${scrollProgress * 100}%` }}
+          />
+        </div>
+
+        <button
+          onClick={() => nudgeTimeline(1)}
+          aria-label="Scroll later in history"
+          className={cn(
+            "p-2 rounded-lg border transition-colors shrink-0",
+            theme === 'futuristic'
+              ? "bg-black/50 border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/20"
+              : "bg-[#1a140e]/70 border-amber-700/40 text-amber-300 hover:bg-amber-900/40"
+          )}
+        >
+          <ChevronRight size={16} />
+        </button>
       </div>
 
       {/* Fact Ticker */}

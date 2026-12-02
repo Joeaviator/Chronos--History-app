@@ -2,10 +2,13 @@ import fs from 'node:fs';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 
 export const PRIMARY_MODEL = 'gemini-4-hydrogen';
-export const FALLBACK_MODEL = 'gemini-3.1-flash-lite';
-export const PRIMARY_TIMEOUT_MS = 9000;
-export const FALLBACK_TIMEOUT_MS = 14000;
-export const STREAM_CHUNK_TIMEOUT_MS = 14000;
+export const SECONDARY_MODEL = 'gemini-3.1-flash-lite';
+export const FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+export const PRIMARY_TIMEOUT_MS = 6500;
+export const FALLBACK_TIMEOUT_MS = 10000;
+export const STREAM_CHUNK_TIMEOUT_MS = 10000;
+const MODEL_COOLDOWN_MS = 60000;
+const modelCooldownUntil = new Map();
 
 export class ServerApiError extends Error {
   constructor(message, status, code, category, retryable) {
@@ -281,16 +284,92 @@ function getModelConfig(model, extra = {}) {
 
 const ATTEMPT_PLANS = [
   { model: PRIMARY_MODEL, timeoutMs: PRIMARY_TIMEOUT_MS, maxAttempts: 1 },
+  { model: SECONDARY_MODEL, timeoutMs: 6500, maxAttempts: 1 },
   { model: FALLBACK_MODEL, timeoutMs: FALLBACK_TIMEOUT_MS, maxAttempts: 2 },
 ];
 
-async function runWithRetries(endpoint, figureId, operation) {
+const CHAT_ATTEMPT_PLANS = [
+  { model: FALLBACK_MODEL, timeoutMs: 9000, maxAttempts: 2 },
+  { model: PRIMARY_MODEL, timeoutMs: PRIMARY_TIMEOUT_MS, maxAttempts: 1 },
+  { model: SECONDARY_MODEL, timeoutMs: 6500, maxAttempts: 1 },
+];
+
+function markModelUnhealthy(model) {
+  modelCooldownUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
+}
+
+function clearModelCooldown(model) {
+  modelCooldownUntil.delete(model);
+}
+
+function getActiveAttemptPlans(plans = ATTEMPT_PLANS) {
+  const now = Date.now();
+  const healthy = [];
+  const cooled = [];
+  for (const plan of plans) {
+    const until = modelCooldownUntil.get(plan.model) || 0;
+    if (until > now) cooled.push(plan);
+    else healthy.push(plan);
+  }
+  return [...healthy, ...cooled];
+}
+
+async function tryOpenAiChatFallback({ systemInstruction, history, message }) {
+  const apiKey = (process.env.OPENAI_API_KEY || '').trim();
+  if (!apiKey) return null;
+
+  const messages = [];
+  if (systemInstruction) {
+    messages.push({ role: 'system', content: systemInstruction });
+  }
+  for (const turn of history || []) {
+    const text = Array.isArray(turn?.parts)
+      ? turn.parts.map((p) => (p && typeof p.text === 'string' ? p.text : '')).join('').trim()
+      : '';
+    if (!text) continue;
+    messages.push({
+      role: turn.role === 'model' ? 'assistant' : 'user',
+      content: text,
+    });
+  }
+  messages.push({ role: 'user', content: message });
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        messages,
+        max_tokens: 260,
+        temperature: 0.85,
+      }),
+      signal: controller.signal,
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    const content = data?.choices?.[0]?.message?.content;
+    return typeof content === 'string' && content.trim() ? content.trim() : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function runWithRetries(endpoint, figureId, operation, plans = ATTEMPT_PLANS) {
   const overallStart = Date.now();
   let totalAttempts = 0;
   let lastClassified = null;
-  let lastModel = PRIMARY_MODEL;
+  let lastModel = plans[0]?.model || PRIMARY_MODEL;
+  const activePlans = getActiveAttemptPlans(plans);
 
-  for (const plan of ATTEMPT_PLANS) {
+  for (const plan of activePlans) {
     for (let attempt = 1; attempt <= plan.maxAttempts; attempt++) {
       totalAttempts++;
       lastModel = plan.model;
@@ -298,6 +377,7 @@ async function runWithRetries(endpoint, figureId, operation) {
 
       try {
         const result = await withTimeout(operation(plan.model), plan.timeoutMs);
+        clearModelCooldown(plan.model);
         const totalLatency = Date.now() - overallStart;
         recordTelemetry({
           timestamp: new Date().toISOString(),
@@ -313,6 +393,13 @@ async function runWithRetries(endpoint, figureId, operation) {
       } catch (err) {
         const classified = classifyGeminiError(err);
         lastClassified = classified;
+        if (
+          classified.userError.category === 'provider_unavailable' ||
+          classified.userError.category === 'timeout' ||
+          classified.userError.category === 'rate_limit'
+        ) {
+          markModelUnhealthy(plan.model);
+        }
 
         recordTelemetry({
           timestamp: new Date().toISOString(),
@@ -323,6 +410,7 @@ async function runWithRetries(endpoint, figureId, operation) {
           failureCategory: classified.userError.category,
           retryAttempts: totalAttempts - 1,
           modelUsed: plan.model,
+          detail: sanitizeSecretText(classified.rawMessage).slice(0, 350),
         });
 
         if (!classified.userError.retryable) {
@@ -330,7 +418,7 @@ async function runWithRetries(endpoint, figureId, operation) {
         }
 
         if (attempt < plan.maxAttempts) {
-          await sleep(450 * attempt + Math.floor(Math.random() * 150));
+          await sleep(250 * attempt + Math.floor(Math.random() * 100));
         }
       }
     }
@@ -515,12 +603,15 @@ async function readRequestBody(req) {
 }
 
 export function handleHealth(_req, res) {
+  const openAiConfigured = Boolean((process.env.OPENAI_API_KEY || '').trim());
   sendJson(res, 200, {
     ok: true,
     service: 'chronos-server',
     model: PRIMARY_MODEL,
     fallbackModel: FALLBACK_MODEL,
     configured: Boolean(getGeminiApiKey()),
+    imageEngine: openAiConfigured ? 'openai' : 'preview',
+    imageModel: openAiConfigured ? 'gpt-image-1-mini' : 'pollinations-flux',
     timestamp: Date.now(),
   });
 }
@@ -549,10 +640,13 @@ export async function handleChat(req, res) {
     const sanitizedHistory = sanitizeChatHistory(history);
     const systemInstruction = buildCharacterSystemInstruction(figurePrompt);
 
-    const { result: replyText, modelUsed, retryAttempts, latencyMs } = await runWithRetries(
-      '/api/chat',
-      safeFigureId,
-      async (model) => {
+    let replyText;
+    let modelUsed;
+    let retryAttempts;
+    let latencyMs;
+
+    try {
+      const outcome = await runWithRetries('/api/chat', safeFigureId, async (model) => {
         const ai = createGeminiClient();
         const chat = ai.chats.create({
           model,
@@ -575,8 +669,25 @@ export async function handleChat(req, res) {
           );
         }
         return text;
+      }, CHAT_ATTEMPT_PLANS);
+      replyText = outcome.result;
+      modelUsed = outcome.modelUsed;
+      retryAttempts = outcome.retryAttempts;
+      latencyMs = outcome.latencyMs;
+    } catch (geminiErr) {
+      const openAiReply = await tryOpenAiChatFallback({
+        systemInstruction,
+        history: sanitizedHistory,
+        message: trimmedMessage,
+      });
+      if (!openAiReply) {
+        throw geminiErr;
       }
-    );
+      replyText = openAiReply;
+      modelUsed = 'gpt-4o-mini-fallback';
+      retryAttempts = ATTEMPT_PLANS.length;
+      latencyMs = Date.now() - reqStart;
+    }
 
     sendJson(res, 200, {
       reply: replyText,
@@ -663,9 +774,12 @@ export async function handleChatStream(req, res) {
   let lastClassified = null;
   let lastModel = PRIMARY_MODEL;
 
+  const activePlans = getActiveAttemptPlans(CHAT_ATTEMPT_PLANS);
+  const maxStreamAttempts = activePlans.reduce((acc, p) => acc + p.maxAttempts, 0);
+
   try {
-    planLoop: for (let pIdx = 0; pIdx < ATTEMPT_PLANS.length; pIdx++) {
-      const plan = ATTEMPT_PLANS[pIdx];
+    planLoop: for (let pIdx = 0; pIdx < activePlans.length; pIdx++) {
+      const plan = activePlans[pIdx];
       for (let attempt = 1; attempt <= plan.maxAttempts; attempt++) {
         if (clientClosed) return;
         totalAttempts++;
@@ -710,6 +824,7 @@ export async function handleChatStream(req, res) {
             );
           }
 
+          clearModelCooldown(plan.model);
           const totalLatency = Date.now() - overallStart;
           recordTelemetry({
             timestamp: new Date().toISOString(),
@@ -735,6 +850,13 @@ export async function handleChatStream(req, res) {
         } catch (err) {
           const classified = classifyGeminiError(err);
           lastClassified = classified;
+          if (
+            classified.userError.category === 'provider_unavailable' ||
+            classified.userError.category === 'timeout' ||
+            classified.userError.category === 'rate_limit'
+          ) {
+            markModelUnhealthy(plan.model);
+          }
 
           recordTelemetry({
             timestamp: new Date().toISOString(),
@@ -745,13 +867,14 @@ export async function handleChatStream(req, res) {
             failureCategory: classified.userError.category,
             retryAttempts: totalAttempts - 1,
             modelUsed: plan.model,
+            detail: sanitizeSecretText(classified.rawMessage).slice(0, 350),
           });
 
           if (!classified.userError.retryable || fullText.length > 0) {
             throw classified.userError;
           }
 
-          const hasNextAttempt = attempt < plan.maxAttempts || pIdx < ATTEMPT_PLANS.length - 1;
+          const hasNextAttempt = attempt < plan.maxAttempts || pIdx < activePlans.length - 1;
           if (!hasNextAttempt) {
             break planLoop;
           }
@@ -759,12 +882,32 @@ export async function handleChatStream(req, res) {
           writeEvent({
             type: 'retrying',
             attempt: totalAttempts + 1,
-            maxAttempts: ATTEMPT_PLANS.reduce((acc, p) => acc + p.maxAttempts, 0),
-            message: 'Reconnecting to historical channel...',
+            maxAttempts: maxStreamAttempts,
+            message: 'Switching to backup historical relay...',
           });
-          await sleep(450 * attempt);
+          await sleep(250 * attempt);
         }
       }
+    }
+
+    const openAiFallbackText = await tryOpenAiChatFallback({
+      systemInstruction,
+      history: sanitizedHistory,
+      message: trimmedMessage,
+    });
+    if (openAiFallbackText) {
+      const totalLatency = Date.now() - overallStart;
+      writeEvent({ type: 'chunk', delta: openAiFallbackText, text: openAiFallbackText });
+      writeEvent({
+        type: 'done',
+        text: openAiFallbackText,
+        figureId: safeFigureId,
+        model: 'gpt-4o-mini-fallback',
+        retryAttempts: totalAttempts,
+        latencyMs: totalLatency,
+      });
+      res.end();
+      return;
     }
 
     throw (
@@ -844,24 +987,26 @@ export async function handleMuseumStory(req, res) {
 export async function handleVisualizerRefine(req, res) {
   try {
     const body = await readRequestBody(req);
-    const { eraName, input, category = 'scene' } = body;
+    const { eraName, input, category = 'scene', momentType = '', location = '' } = body;
     if (typeof input !== 'string' || !input.trim()) {
       throw new ServerApiError('Scene description is required.', 400, 'EMPTY_INPUT', 'validation', false);
     }
 
     const { result: data } = await runWithRetries('/api/visualizer/refine', null, async (model) => {
       const ai = createGeminiClient();
+      const momentLine = typeof momentType === 'string' && momentType.trim() ? `\nMoment Type: ${momentType.trim()}` : '';
+      const locationLine = typeof location === 'string' && location.trim() ? `\nSetting / Location: ${location.trim()}` : '';
       const prompt = eraName
         ? `You are a historical accuracy expert.
-Target Era: ${eraName}
+Target Era: ${eraName}${momentLine}${locationLine}
 User Input: "${input.trim()}"
 
 TASKS:
-1. REFINEMENT: Rewrite the input into a professional, cinematic 8k image prompt.
-   - Format: "[Era] scene of [subject] performing [action], historically accurate, detailed environment, consistent style, no modern elements".
+1. REFINEMENT: Rewrite the input into a professional, cinematic 8k image prompt reflecting the target era, moment type, and setting.
+   - Format: "[Era] scene of [subject] performing [action] in [setting], historically accurate, detailed environment, consistent lighting, no modern elements or text overlays".
 2. VALIDATION: Check for safety and historical relevance.`
-        : `Return a highly-descriptive, cinematic image prompt for a historical ${category} based on: ${input.trim()}.
-Aesthetic keywords: realistic, 8k, high detailed, atmospheric, period-accurate.`;
+        : `Return a highly-descriptive, cinematic image prompt for a historical ${category} based on: ${input.trim()}.${momentLine}${locationLine}
+Aesthetic keywords: realistic, 8k, high detailed, atmospheric, period-accurate, no modern text.`;
 
       const response = await ai.models.generateContent({
         model,

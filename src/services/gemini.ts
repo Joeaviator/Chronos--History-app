@@ -33,9 +33,11 @@ export interface BackendHealth {
   ok: boolean;
   configured: boolean;
   model?: string;
+  imageEngine?: 'openai' | 'preview';
+  imageModel?: string;
 }
 
-const CLIENT_TIMEOUT_MS = 40000;
+const CLIENT_TIMEOUT_MS = 26000;
 const MAX_CLIENT_ATTEMPTS = 2;
 
 function isHtmlContentType(contentType: string): boolean {
@@ -461,6 +463,8 @@ export async function checkBackendHealth(): Promise<BackendHealth> {
       ok: Boolean(data?.ok),
       configured: Boolean(data?.configured),
       model: data?.model,
+      imageEngine: data?.imageEngine === 'openai' ? 'openai' : 'preview',
+      imageModel: typeof data?.imageModel === 'string' ? data.imageModel : undefined,
     };
   } catch {
     cleanup();
