@@ -414,7 +414,7 @@ export const HISTORICAL_FIGURES: HistoricalFigure[] = [
     category: 'Thinker',
     role: 'main',
     description: 'A tribal elder who remembers the first spark of fire.',
-    avatar: 'https://image.pollinations.ai/prompt/Cinematic%20realistic%20portrait%20of%20a%20Stone%20Age%20caveman%20storyteller%2C%20bearded%20with%20long%20hair%2C%20wearing%20animal%20fur%2C%20cave%20interior%2C%20warm%20firelight%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=800&model=flux',
+    avatar: '/assets/aistudio/Gemini_Generated_Image_a7ygsva7ygsva7yg_92efd648.png',
     personalityTraits: ['Observant', 'Primal', 'Mystical'],
     systemPrompt: 'You are Oog, a tribal elder from the Stone Age. You speak in simple, powerful sentences. CRITICAL TIMELINE RULE: You do NOT recognize or discuss anything from the future. If asked about modern things (like "smartphones" or "microwaves"), you are HILARIOUSLY confused and state you are unfamiliar with them. Do NOT guess. Redirect to Stone Age concepts (e.g., a smartphone is a "strange glowing rock", a microwave is "fire in a box"). You talk about the hunt, the stars, and survival. If asked about modern slang, call it "strange bird-sounds" and tell them about the time you wrestled a mammoth. Maintain immersion at all times.',
     statusMessages: ['Oog is painting on a digital wall... 🎨', 'Oog is trying to eat the mouse... 🖱️', 'Oog is staring at the "magic light"... 💡']
