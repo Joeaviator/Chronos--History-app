@@ -6,12 +6,13 @@ import { TalkMode } from './components/TalkMode';
 import { MuseumMode } from './components/MuseumMode';
 import { MythologyMode } from './components/MythologyMode';
 import { MissionMode } from './components/MissionMode';
+import { WhatIfMode } from './components/WhatIfMode';
 import { LandingPage } from './components/LandingPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { cn } from './lib/utils';
 
 function AppContent() {
-  const { mode, user, guestMode, loading, isHandlingCallback, theme } = useApp();
+  const { mode, showLanding, loading, isHandlingCallback, theme } = useApp();
 
   if (loading || isHandlingCallback) {
     return (
@@ -32,7 +33,7 @@ function AppContent() {
     );
   }
 
-  if (!user && !guestMode) {
+  if (showLanding) {
     return <LandingPage />;
   }
 
@@ -45,6 +46,7 @@ function AppContent() {
       {mode === 'museum' && <MuseumMode />}
       {mode === 'mythology' && <MythologyMode />}
       {mode === 'mission' && <MissionMode />}
+      {mode === 'whatif' && <WhatIfMode />}
     </Layout>
   );
 }

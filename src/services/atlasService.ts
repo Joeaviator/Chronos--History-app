@@ -326,14 +326,46 @@ export function incrementGuestUsage(field: 'chatCount' | 'visualizerCount'): Gue
   return next;
 }
 
-function readLocalCredits(uid: string): UserCreditsState {
+export const TESTER_EMAILS = [
+  'incognitoa350900ulr@gmail.com',
+  'jayvenkatesanmeenakshi@gmail.com',
+] as const;
+
+export function isTesterAccount(email?: string | null): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  return (TESTER_EMAILS as readonly string[]).includes(normalized);
+}
+
+export function isProPlan(plan?: CreditPlan | null): boolean {
+  return plan === 'plus' || plan === 'classroom';
+}
+
+function readLocalCredits(uid: string, allowTesterOverride = false): UserCreditsState {
   const monthKey = getCurrentMonthKey();
   try {
     const raw = localStorage.getItem(`${LOCAL_CREDITS_KEY}_${uid}`);
     if (raw) {
       const parsed = JSON.parse(raw) as UserCreditsState;
       if (parsed && parsed.monthKey === monthKey) {
-        return parsed;
+        if (!allowTesterOverride && parsed.plan !== 'free') {
+          return {
+            uid,
+            monthKey,
+            plan: 'free',
+            monthlyLimit: PLAN_LIMITS.free.monthlyLimit,
+            creditsUsed: Math.min(PLAN_LIMITS.free.monthlyLimit, Math.max(0, Number(parsed.creditsUsed || 0))),
+          };
+        }
+        const safePlan: CreditPlan =
+          parsed.plan === 'plus' || parsed.plan === 'classroom' ? parsed.plan : 'free';
+        return {
+          uid,
+          monthKey,
+          plan: safePlan,
+          monthlyLimit: PLAN_LIMITS[safePlan].monthlyLimit,
+          creditsUsed: Math.max(0, Number(parsed.creditsUsed || 0)),
+        };
       }
     }
   } catch {
@@ -356,9 +388,13 @@ function writeLocalCredits(state: UserCreditsState): void {
   }
 }
 
-export async function fetchUserCredits(uid: string): Promise<UserCreditsState> {
+export async function fetchUserCredits(
+  uid: string,
+  email?: string | null
+): Promise<UserCreditsState> {
   const monthKey = getCurrentMonthKey();
-  const localFallback = readLocalCredits(uid);
+  const isTester = isTesterAccount(email);
+  const localFallback = readLocalCredits(uid, isTester);
 
   try {
     const creditsRef = doc(db, 'users', uid, 'credits', 'monthly');
@@ -367,17 +403,14 @@ export async function fetchUserCredits(uid: string): Promise<UserCreditsState> {
       const data = snap.data() as Partial<UserCreditsState>;
       const plan: CreditPlan =
         data.plan === 'plus' || data.plan === 'classroom' ? data.plan : 'free';
-      const monthlyLimit =
-        typeof data.monthlyLimit === 'number'
-          ? data.monthlyLimit
-          : PLAN_LIMITS[plan].monthlyLimit;
+      const monthlyLimit = PLAN_LIMITS[plan].monthlyLimit;
       const isSameMonth = data.monthKey === monthKey;
       const state: UserCreditsState = {
         uid,
         monthKey,
         plan,
         monthlyLimit,
-        creditsUsed: isSameMonth ? Math.max(0, Number(data.creditsUsed || 0)) : 0,
+        creditsUsed: isSameMonth ? Math.min(monthlyLimit, Math.max(0, Number(data.creditsUsed || 0))) : 0,
       };
       writeLocalCredits(state);
       return state;
@@ -393,11 +426,46 @@ export async function fetchUserCredits(uid: string): Promise<UserCreditsState> {
   }
 }
 
+export async function setTesterPlan(
+  uid: string,
+  email: string | null | undefined,
+  targetPlan: CreditPlan
+): Promise<UserCreditsState> {
+  if (!isTesterAccount(email)) {
+    throw new Error('Plan switching is restricted to authorized tester accounts.');
+  }
+
+  const current = await fetchUserCredits(uid, email);
+  const nextLimit = PLAN_LIMITS[targetPlan].monthlyLimit;
+  const next: UserCreditsState = {
+    uid,
+    monthKey: getCurrentMonthKey(),
+    plan: targetPlan,
+    monthlyLimit: nextLimit,
+    creditsUsed: Math.min(nextLimit, Math.max(0, current.creditsUsed)),
+  };
+
+  writeLocalCredits(next);
+
+  try {
+    const creditsRef = doc(db, 'users', uid, 'credits', 'monthly');
+    await setDoc(creditsRef, {
+      ...next,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    console.warn('Firestore tester plan sync deferred:', err);
+  }
+
+  return next;
+}
+
 export async function recordCreditUsage(
   uid: string,
-  amount: number
+  amount: number,
+  email?: string | null
 ): Promise<UserCreditsState> {
-  const current = await fetchUserCredits(uid);
+  const current = await fetchUserCredits(uid, email);
   const next: UserCreditsState = {
     ...current,
     creditsUsed: Math.min(current.monthlyLimit, current.creditsUsed + Math.max(0, amount)),

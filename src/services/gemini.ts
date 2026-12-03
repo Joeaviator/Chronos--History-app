@@ -1,3 +1,5 @@
+import { RoundtableTurn, WhatIfScenario } from '../types';
+
 export type ConnectionState = 'connected' | 'connecting' | 'retrying' | 'error';
 
 export interface ChatHistoryTurn {
@@ -470,4 +472,127 @@ export async function checkBackendHealth(): Promise<BackendHealth> {
     cleanup();
     return { ok: false, configured: false };
   }
+}
+
+export interface RoundtableParticipantPayload {
+  id: string;
+  name: string;
+  period: string;
+  systemPrompt: string;
+}
+
+export interface RoundtableHistoryPayload {
+  role: 'user' | 'model';
+  speakerName?: string;
+  text: string;
+}
+
+export async function sendRoundtableMessage(options: {
+  figureA: RoundtableParticipantPayload;
+  figureB: RoundtableParticipantPayload;
+  message: string;
+  history?: RoundtableHistoryPayload[];
+}): Promise<RoundtableTurn[]> {
+  let lastError: ChatApiError | null = null;
+
+  for (let attempt = 1; attempt <= MAX_CLIENT_ATTEMPTS; attempt++) {
+    const { signal: attemptSignal, cleanup, didTimeout } = createAttemptSignal(CLIENT_TIMEOUT_MS);
+    try {
+      const response = await fetch('/api/roundtable', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(options),
+        signal: attemptSignal,
+      });
+      cleanup();
+
+      if (!response.ok) {
+        throw await parseErrorResponse(response);
+      }
+
+      const contentType = response.headers.get('content-type') || '';
+      if (isHtmlContentType(contentType)) {
+        throw new ChatApiError(
+          'Chronos backend API route is unavailable on this deployment.',
+          502,
+          'API_ROUTE_UNAVAILABLE',
+          false
+        );
+      }
+
+      const data = await response.json();
+      if (Array.isArray(data?.turns) && data.turns.length > 0) {
+        return data.turns as RoundtableTurn[];
+      }
+      throw new ChatApiError('Incomplete roundtable response.', 502, 'EMPTY_RESPONSE', true);
+    } catch (err) {
+      cleanup();
+      const normalized = normalizeClientError(err, didTimeout());
+      lastError = normalized;
+      if (!normalized.retryable || attempt >= MAX_CLIENT_ATTEMPTS) {
+        throw normalized;
+      }
+      await sleep(700 * attempt);
+    }
+  }
+
+  throw lastError ?? new ChatApiError('Unable to reach Roundtable relay.', 503, 'ROUNDTABLE_ERROR', true);
+}
+
+export async function generateWhatIfSimulation(options: {
+  era: string;
+  premise: string;
+  previousScenario?: { title: string; era: string; alternateOutcomeSummary: string } | null;
+  followUpDecision?: string;
+}): Promise<WhatIfScenario> {
+  let lastError: ChatApiError | null = null;
+
+  for (let attempt = 1; attempt <= MAX_CLIENT_ATTEMPTS; attempt++) {
+    const { signal: attemptSignal, cleanup, didTimeout } = createAttemptSignal(CLIENT_TIMEOUT_MS);
+    try {
+      const response = await fetch('/api/what-if', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(options),
+        signal: attemptSignal,
+      });
+      cleanup();
+
+      if (!response.ok) {
+        throw await parseErrorResponse(response);
+      }
+
+      const contentType = response.headers.get('content-type') || '';
+      if (isHtmlContentType(contentType)) {
+        throw new ChatApiError(
+          'Chronos backend API route is unavailable on this deployment.',
+          502,
+          'API_ROUTE_UNAVAILABLE',
+          false
+        );
+      }
+
+      const data = await response.json();
+      if (data?.scenario && typeof data.scenario.title === 'string') {
+        return data.scenario as WhatIfScenario;
+      }
+      throw new ChatApiError('Incomplete simulation returned by server.', 502, 'EMPTY_RESPONSE', true);
+    } catch (err) {
+      cleanup();
+      const normalized = normalizeClientError(err, didTimeout());
+      lastError = normalized;
+      if (!normalized.retryable || attempt >= MAX_CLIENT_ATTEMPTS) {
+        throw normalized;
+      }
+      await sleep(700 * attempt);
+    }
+  }
+
+  throw lastError ?? new ChatApiError('Unable to generate alternate timeline.', 503, 'WHATIF_ERROR', true);
 }

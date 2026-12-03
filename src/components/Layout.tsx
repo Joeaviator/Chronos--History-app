@@ -1,12 +1,15 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { Theme, AppMode } from '../types';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { Theme, AppMode, CreditPlan, UserCreditsState } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
 import { OptimizedImage } from './OptimizedImage';
-import { Sparkles, Scroll, Clock, MessageSquare, Home, History, LogIn, LogOut, User as UserIcon, Target, Eye, ArrowUp, ArrowDown, ExternalLink } from 'lucide-react';
+import { Sparkles, Scroll, Clock, MessageSquare, Home, LogIn, LogOut, Target, Eye, ArrowUp, ArrowDown, ExternalLink, GitBranch, Crown } from 'lucide-react';
 import { cn } from '../lib/utils';
 import {
   auth,
   authPersistenceReady,
+  db,
+  doc,
+  getDoc,
   signInWithCustomToken,
   signOut,
   onAuthStateChanged,
@@ -19,9 +22,23 @@ import {
   syncEcosystemUser,
   syncChronosProgressOnLogin
 } from '../services/ecosystemService';
+import {
+  PLAN_LIMITS,
+  fetchUserCredits,
+  isProPlan,
+  isTesterAccount,
+  setTesterPlan,
+} from '../services/atlasService';
 import { preloadImages } from '../lib/preloader';
 import { HISTORICAL_FIGURES, ERAS } from '../constants';
 import { TemporalBackdrop } from './TemporalBackdrop';
+import {
+  LANDING_ROUTE,
+  MODE_TITLES,
+  MODE_TO_ROUTE,
+  navigateHistory,
+  parseAppRoute,
+} from '../lib/routes';
 
 interface AppContextType {
   theme: Theme;
@@ -29,6 +46,14 @@ interface AppContextType {
   mode: AppMode;
   setMode: (mode: AppMode) => void;
   user: User | null;
+  resolvedEmail: string | null;
+  credits: UserCreditsState | null;
+  activePlan: CreditPlan;
+  hasProAccess: boolean;
+  isTester: boolean;
+  isSwitchingPlan: boolean;
+  switchTesterPlan: (targetPlan: CreditPlan) => Promise<void>;
+  refreshCredits: () => Promise<void>;
   loading: boolean;
   isLoggingIn: boolean;
   isHandlingCallback: boolean;
@@ -37,6 +62,7 @@ interface AppContextType {
   authError: string | null;
   setAuthError: (error: string | null) => void;
   guestMode: boolean;
+  showLanding: boolean;
   enterGuestMode: (targetMode?: AppMode) => void;
   exitGuestMode: () => void;
   preferredEra: string | null;
@@ -68,14 +94,24 @@ const isPassportCallbackUrl = () =>
     new URLSearchParams(window.location.search).has('auth_token'));
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [initialRoute] = useState(() =>
+    typeof window !== 'undefined'
+      ? parseAppRoute(window.location.pathname, window.location.search)
+      : ({ kind: 'root' } as const)
+  );
   const [theme, setTheme] = useState<Theme>('futuristic');
-  const [mode, setMode] = useState<AppMode>('home');
+  const [mode, setModeState] = useState<AppMode>(
+    initialRoute.kind === 'mode' ? initialRoute.mode : 'home'
+  );
+  const [isLandingView, setIsLandingView] = useState<boolean>(initialRoute.kind === 'landing');
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [isHandlingCallback, setIsHandlingCallback] = useState(isPassportCallbackUrl);
   const [authError, setAuthError] = useState<string | null>(null);
   const [guestMode, setGuestMode] = useState<boolean>(() => {
+    if (initialRoute.kind === 'landing') return false;
+    if (initialRoute.kind === 'mode') return true;
     try {
       return sessionStorage.getItem('chronos_guest_preview') === '1';
     } catch {
@@ -83,6 +119,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
   const [preferredEra, setPreferredEra] = useState<string | null>(null);
+  const [resolvedEmail, setResolvedEmail] = useState<string | null>(null);
+  const [credits, setCredits] = useState<UserCreditsState | null>(null);
+  const [isSwitchingPlan, setIsSwitchingPlan] = useState(false);
   const syncedUidRef = React.useRef<string | null>(null);
 
   // Timeline state hooks
@@ -107,6 +146,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const loadAccountEntitlements = useCallback(async (currentUser: User | null) => {
+    if (!currentUser) {
+      setResolvedEmail(null);
+      setCredits(null);
+      return;
+    }
+
+    let emailToUse: string | null = currentUser.email || null;
+    if (!emailToUse) {
+      try {
+        const snap = await getDoc(doc(db, 'users', currentUser.uid));
+        if (snap.exists()) {
+          const data = snap.data();
+          if (typeof data?.email === 'string' && data.email.trim()) {
+            emailToUse = data.email.trim();
+          }
+        }
+      } catch {
+        // ignore profile read fallback
+      }
+    }
+
+    setResolvedEmail(emailToUse);
+    const loadedCredits = await fetchUserCredits(currentUser.uid, emailToUse);
+    setCredits(loadedCredits);
+  }, []);
+
+  const refreshCredits = useCallback(async () => {
+    if (!user) {
+      setCredits(null);
+      return;
+    }
+    const updated = await fetchUserCredits(user.uid, resolvedEmail || user.email);
+    setCredits(updated);
+  }, [user, resolvedEmail]);
+
+  const isTester = Boolean(user && isTesterAccount(resolvedEmail || user.email));
+  const activePlan: CreditPlan = credits?.plan || 'free';
+  const hasProAccess = Boolean(user && isProPlan(activePlan));
+
+  const switchTesterPlan = useCallback(
+    async (targetPlan: CreditPlan) => {
+      if (!user || !isTester) return;
+      setIsSwitchingPlan(true);
+      try {
+        const updated = await setTesterPlan(user.uid, resolvedEmail || user.email, targetPlan);
+        setCredits(updated);
+      } finally {
+        setIsSwitchingPlan(false);
+      }
+    },
+    [user, isTester, resolvedEmail]
+  );
+
   // Handle Passport SSO callback route (/passport-login-success)
   useEffect(() => {
     if (!isPassportCallbackUrl()) return;
@@ -121,8 +214,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const passportId = params.get('passport_id')?.trim() || '';
       const callbackError = params.get('error')?.trim() || '';
 
-      // Clear sensitive handshake params from URL immediately
-      window.history.replaceState({}, document.title, '/');
+      // Clear sensitive handshake params from URL immediately and open dashboard route
+      navigateHistory(MODE_TO_ROUTE.home, true);
 
       if (callbackError || !authToken) {
         if (!cancelled) {
@@ -191,8 +284,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             // ignore
           }
           await syncUserAndProgress(currentUser);
+          if (mounted) {
+            await loadAccountEntitlements(currentUser);
+          }
         } else {
           syncedUidRef.current = null;
+          setResolvedEmail(null);
+          setCredits(null);
         }
         if (!isPassportCallbackUrl()) {
           setLoading(false);
@@ -207,6 +305,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
+  const setMode = (nextMode: AppMode) => {
+    setIsLandingView(false);
+    setModeState(nextMode);
+    navigateHistory(MODE_TO_ROUTE[nextMode]);
+  };
+
   const login = () => {
     setAuthError(null);
     setIsLoggingIn(true);
@@ -218,39 +322,94 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     syncedUidRef.current = null;
     try {
       await signOut(auth);
-      setMode('home');
-      if (window.location.pathname !== '/') {
-        window.history.replaceState({}, document.title, '/');
+      setGuestMode(false);
+      setIsLandingView(true);
+      setModeState('home');
+      try {
+        sessionStorage.removeItem('chronos_guest_preview');
+      } catch {
+        // ignore
       }
+      navigateHistory(LANDING_ROUTE);
     } catch (error) {
       console.error('Logout failed:', error);
     }
   };
 
   const enterGuestMode = (targetMode: AppMode = 'home') => {
+    setIsLandingView(false);
     setGuestMode(true);
-    setMode(targetMode);
+    setModeState(targetMode);
     try {
       sessionStorage.setItem('chronos_guest_preview', '1');
     } catch {
       // ignore
     }
+    navigateHistory(MODE_TO_ROUTE[targetMode]);
   };
 
   const exitGuestMode = () => {
     setGuestMode(false);
-    setMode('home');
+    setIsLandingView(true);
+    setModeState('home');
     try {
       sessionStorage.removeItem('chronos_guest_preview');
     } catch {
       // ignore
     }
+    navigateHistory(LANDING_ROUTE);
   };
+
+  const showLanding = isLandingView || (!user && !guestMode);
+
+  // Keep browser URL canonical and sync document title once auth settles
+  useEffect(() => {
+    if (loading || isHandlingCallback || isPassportCallbackUrl()) return;
+    if (showLanding) {
+      navigateHistory(LANDING_ROUTE, true);
+      document.title = 'Chronos — Interactive Time-Travel Study Studio';
+    } else {
+      navigateHistory(MODE_TO_ROUTE[mode], true);
+      document.title = MODE_TITLES[mode];
+    }
+  }, [loading, isHandlingCallback, showLanding, mode]);
+
+  // Handle browser Back / Forward buttons cleanly
+  useEffect(() => {
+    const onPopState = () => {
+      const parsed = parseAppRoute(window.location.pathname, window.location.search);
+      if (parsed.kind === 'callback') return;
+
+      if (parsed.kind === 'landing') {
+        setIsLandingView(true);
+        return;
+      }
+
+      if (parsed.kind === 'mode') {
+        setIsLandingView(false);
+        setModeState(parsed.mode);
+        if (!user) {
+          setGuestMode(true);
+          try {
+            sessionStorage.setItem('chronos_guest_preview', '1');
+          } catch {
+            // ignore
+          }
+        }
+        return;
+      }
+
+      setIsLandingView(!user && !guestMode);
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [user, guestMode]);
 
   return (
     <AppContext.Provider value={{ 
-      theme, setTheme, mode, setMode, user, loading, isLoggingIn, isHandlingCallback, login, logout, authError, setAuthError,
-      guestMode, enterGuestMode, exitGuestMode, preferredEra, setPreferredEra,
+      theme, setTheme, mode, setMode, user, resolvedEmail, credits, activePlan, hasProAccess, isTester, isSwitchingPlan, switchTesterPlan, refreshCredits, loading, isLoggingIn, isHandlingCallback, login, logout, authError, setAuthError,
+      guestMode, showLanding, enterGuestMode, exitGuestMode, preferredEra, setPreferredEra,
       timelineState: {
         activeEraId,
         setActiveEraId,
@@ -333,14 +492,15 @@ const NavButton: React.FC<{
   onClick: () => void; 
   label: string;
   theme: string;
-}> = ({ icon, active, onClick, label, theme }) => {
+  proTag?: boolean;
+}> = ({ icon, active, onClick, label, theme, proTag }) => {
   return (
     <motion.button
       whileHover={{ scale: 1.05 }}
       whileTap={{ scale: 0.95 }}
       onClick={onClick}
       className={cn(
-        "relative flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all duration-300 group",
+        "relative flex items-center gap-1.5 px-3 py-2 rounded-xl transition-all duration-300 group",
         active 
           ? (theme === 'futuristic' ? "bg-cyan-500/20 text-cyan-400 border border-cyan-500/30" : "bg-amber-900/40 text-amber-500 border border-amber-900/40")
           : (theme === 'futuristic' ? "text-white/40 hover:text-white hover:bg-white/5" : "text-amber-100/40 hover:text-amber-100 hover:bg-amber-900/10")
@@ -349,9 +509,17 @@ const NavButton: React.FC<{
       <div className="shrink-0">
         {icon}
       </div>
-      <span className="text-[10px] font-bold uppercase tracking-widest hidden md:inline">
+      <span className="text-[10px] font-bold uppercase tracking-widest hidden md:inline whitespace-nowrap">
         {label}
       </span>
+      {proTag && (
+        <span className={cn(
+          "hidden xl:inline-flex px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider",
+          theme === 'futuristic' ? "bg-amber-400/20 text-amber-300" : "bg-amber-500/25 text-amber-200"
+        )}>
+          PRO
+        </span>
+      )}
       {active && (
         <motion.div 
           layoutId="nav-active-indicator"
@@ -366,7 +534,23 @@ const NavButton: React.FC<{
 };
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { theme, setTheme, mode, setMode, user, login, logout, exitGuestMode, timelineState } = useApp();
+  const {
+    theme,
+    setTheme,
+    mode,
+    setMode,
+    user,
+    activePlan,
+    credits,
+    hasProAccess,
+    isTester,
+    isSwitchingPlan,
+    switchTesterPlan,
+    login,
+    logout,
+    exitGuestMode,
+    timelineState,
+  } = useApp();
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
   const [scrollY, setScrollY] = useState(0);
@@ -440,13 +624,14 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             theme === 'futuristic' ? "bg-black/60 border-cyan-500/20 shadow-cyan-500/10" : "bg-[#1a140e]/80 border-amber-900/40 shadow-amber-900/20"
           )}
         >
-          <NavButton icon={<Home size={18} />} active={mode === 'home'} onClick={() => setMode('home')} label="Home" theme={theme} />
+          <NavButton icon={<Home size={18} />} active={mode === 'home'} onClick={() => setMode('home')} label="Dashboard" theme={theme} />
           <NavButton icon={<Clock size={18} />} active={mode === 'history'} onClick={() => setMode('history')} label="History" theme={theme} />
           <NavButton icon={<Eye size={18} />} active={mode === 'visualizer'} onClick={() => setMode('visualizer')} label="Visualizer" theme={theme} />
           <NavButton icon={<Target size={18} />} active={mode === 'mission'} onClick={() => setMode('mission')} label="Missions" theme={theme} />
           <NavButton icon={<MessageSquare size={18} />} active={mode === 'talk'} onClick={() => setMode('talk')} label="Comms" theme={theme} />
+          <NavButton icon={<GitBranch size={18} />} active={mode === 'whatif'} onClick={() => setMode('whatif')} label="What-If" theme={theme} proTag />
           
-          <div className="w-px h-6 bg-white/10 mx-2" />
+          <div className="w-px h-6 bg-white/10 mx-1" />
           
           {/* Jump Buttons (only in history mode) */}
           <AnimatePresence>
@@ -457,9 +642,9 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 exit={{ opacity: 0, scale: 0.8, width: 0 }}
                 className="flex items-center gap-1 overflow-hidden"
               >
-                <div className="w-px h-6 bg-white/10 mx-1" />
                 <NavButton icon={<ArrowUp size={16} />} active={false} onClick={timelineState.jumpToStart} label="Past" theme={theme} />
                 <NavButton icon={<ArrowDown size={16} />} active={false} onClick={timelineState.jumpToEnd} label="Present" theme={theme} />
+                <div className="w-px h-6 bg-white/10 mx-1" />
               </motion.div>
             )}
           </AnimatePresence>
@@ -467,28 +652,26 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           <button
              onClick={toggleTheme}
              className={cn(
-               "p-2 rounded-xl transition-all hover:scale-110 group ml-2",
+               "p-2 rounded-xl transition-all hover:scale-110 group",
                theme === 'futuristic' ? "text-cyan-400" : "text-amber-500"
              )}
           >
             {theme === 'futuristic' ? <Sparkles size={18} /> : <Scroll size={18} />}
           </button>
 
-          <div className="w-px h-6 bg-white/10 mx-2" />
-
           <a
             href={STARVORTEX_MAINFRAME_URL}
             target="_blank"
             rel="noopener noreferrer"
             className={cn(
-              "px-3 py-2 rounded-xl text-[10px] font-bold uppercase tracking-widest flex items-center gap-1.5 transition-all",
+              "px-2.5 py-2 rounded-xl text-[10px] font-bold uppercase tracking-widest flex items-center gap-1.5 transition-all",
               theme === 'futuristic'
                 ? "text-cyan-400/70 hover:text-cyan-300 hover:bg-cyan-500/10"
                 : "text-amber-300/70 hover:text-amber-200 hover:bg-amber-900/20"
             )}
             title="Return to StarVortexAI Mainframe"
           >
-            <span className="hidden lg:inline">StarVortex</span>
+            <span className="hidden xl:inline">StarVortex</span>
             <ExternalLink size={14} />
           </a>
 
@@ -561,15 +744,62 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             >
               {/* Navigation Links */}
               <nav className="px-3 flex flex-col gap-4 flex-1">
-                <SidebarButton icon={<Home size={22} />} active={mode === 'home'} onClick={() => setMode('home')} label="Home" expanded={isSidebarExpanded} />
+                <SidebarButton icon={<Home size={22} />} active={mode === 'home'} onClick={() => setMode('home')} label="Dashboard" expanded={isSidebarExpanded} />
                 <SidebarButton icon={<Clock size={22} />} active={mode === 'history'} onClick={() => setMode('history')} label="Timeline" expanded={isSidebarExpanded} />
                 <SidebarButton icon={<Eye size={22} />} active={mode === 'visualizer'} onClick={() => setMode('visualizer')} label="Visualizer" expanded={isSidebarExpanded} />
                 <SidebarButton icon={<Target size={22} />} active={mode === 'mission'} onClick={() => setMode('mission')} label="Missions" expanded={isSidebarExpanded} />
                 <SidebarButton icon={<MessageSquare size={22} />} active={mode === 'talk'} onClick={() => setMode('talk')} label="Comm-Link" expanded={isSidebarExpanded} />
+                <SidebarButton icon={<GitBranch size={22} />} active={mode === 'whatif'} onClick={() => setMode('whatif')} label="What-If" expanded={isSidebarExpanded} />
               </nav>
             </motion.aside>
           ) : null}
         </AnimatePresence>
+
+        {/* Tester-Only Plan Switcher (Invisible to all non-tester accounts) */}
+        {isTester && (
+          <div
+            className={cn(
+              'fixed top-24 right-4 z-[95] flex items-center gap-1.5 px-3 py-1.5 rounded-xl border backdrop-blur-xl shadow-xl text-[10px] font-bold',
+              theme === 'futuristic'
+                ? 'bg-black/80 border-amber-400/40 text-amber-200'
+                : 'bg-[#1a140e]/90 border-amber-500/40 text-amber-100'
+            )}
+          >
+            <Crown size={12} className="text-amber-400 shrink-0" />
+            <span className="uppercase tracking-wider text-amber-300/90 hidden sm:inline">Tester Pass:</span>
+            {(['free', 'plus', 'classroom'] as CreditPlan[]).map((planKey) => {
+              const active = activePlan === planKey;
+              const shortLabel = planKey === 'free' ? 'Free' : planKey === 'plus' ? 'Plus' : 'Class';
+              return (
+                <button
+                  key={planKey}
+                  disabled={isSwitchingPlan}
+                  onClick={() => switchTesterPlan(planKey)}
+                  title={`Switch to ${PLAN_LIMITS[planKey].label} (${PLAN_LIMITS[planKey].monthlyLimit} credits/mo)`}
+                  className={cn(
+                    'px-2 py-1 rounded-lg uppercase tracking-wider transition-all',
+                    active
+                      ? 'bg-amber-400 text-black font-black shadow'
+                      : 'bg-white/5 text-white/70 hover:bg-white/15 hover:text-white',
+                    isSwitchingPlan && 'opacity-50 cursor-wait'
+                  )}
+                >
+                  {shortLabel}
+                </button>
+              );
+            })}
+            {credits && (
+              <span className="text-[10px] opacity-65 pl-1 hidden md:inline tabular-nums">
+                {Math.max(0, credits.monthlyLimit - credits.creditsUsed)}/{credits.monthlyLimit}
+              </span>
+            )}
+            {hasProAccess && (
+              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 uppercase tracking-wider text-[9px] font-black hidden lg:inline">
+                PRO ON
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Main Content Area */}
         <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden relative">

@@ -32,8 +32,8 @@ import {
   CURATED_ATLAS_SCENES,
   GUEST_VISUALIZER_LIMIT,
   GuestUsageState,
+  PLAN_LIMITS,
   fetchSharedAtlasScenes,
-  fetchUserCredits,
   incrementGuestUsage,
   loadSavedJournal,
   publishSceneToAtlas,
@@ -42,7 +42,7 @@ import {
   removeSceneFromJournal,
   saveSceneToJournal,
 } from '../services/atlasService';
-import { UserCreditsState, VisualizerScene } from '../types';
+import { VisualizerScene } from '../types';
 
 const eras = [
   { id: 'ancient_egypt', name: 'Ancient Egypt', color: 'from-amber-400 to-orange-600' },
@@ -117,7 +117,7 @@ function mapEraTitleToVisualizerId(eraTitle: string | null): string | null {
 type VisualizerTab = 'atlas' | 'studio' | 'journal';
 
 export const VisualizerMode: React.FC = () => {
-  const { theme, user, login, preferredEra, setPreferredEra } = useApp();
+  const { theme, user, resolvedEmail, credits, refreshCredits, login, preferredEra, setPreferredEra } = useApp();
 
   const [activeTab, setActiveTab] = useState<VisualizerTab>(preferredEra ? 'studio' : 'atlas');
   const [selectedEra, setSelectedEra] = useState(
@@ -137,7 +137,6 @@ export const VisualizerMode: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [imageEngine, setImageEngine] = useState<'openai' | 'preview'>('preview');
-  const [credits, setCredits] = useState<UserCreditsState | null>(null);
   const [guestUsage, setGuestUsage] = useState<GuestUsageState>(() => readGuestUsage());
 
   const [atlasScenes, setAtlasScenes] = useState<VisualizerScene[]>(CURATED_ATLAS_SCENES);
@@ -184,12 +183,11 @@ export const VisualizerMode: React.FC = () => {
   useEffect(() => {
     refreshJournal();
     if (user) {
-      fetchUserCredits(user.uid).then(setCredits).catch(() => {});
+      refreshCredits().catch(() => {});
     } else {
-      setCredits(null);
       setGuestUsage(readGuestUsage());
     }
-  }, [user, refreshJournal]);
+  }, [user, refreshJournal, refreshCredits]);
 
   const creditCost = quality === 'medium' ? 2 : 1;
   const remainingUserCredits = credits
@@ -386,8 +384,8 @@ export const VisualizerMode: React.FC = () => {
       await refreshJournal();
 
       if (user) {
-        const updatedCredits = await recordCreditUsage(user.uid, creditCost);
-        setCredits(updatedCredits);
+        await recordCreditUsage(user.uid, creditCost, resolvedEmail || user.email);
+        await refreshCredits();
       } else {
         const nextGuest = incrementGuestUsage('visualizerCount');
         setGuestUsage(nextGuest);
@@ -467,7 +465,7 @@ export const VisualizerMode: React.FC = () => {
             >
               <Zap size={14} />
               <span>
-                {remainingUserCredits} / {credits.monthlyLimit} Credits Left
+                {PLAN_LIMITS[credits.plan].label}: {remainingUserCredits} / {credits.monthlyLimit} Credits
               </span>
             </div>
           ) : (

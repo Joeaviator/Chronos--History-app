@@ -1,4 +1,4 @@
-import { VisualizerScene } from '../types';
+import { VisualizerScene, WhatIfScenario } from '../types';
 
 function wrapCanvasText(
   ctx: CanvasRenderingContext2D,
@@ -289,6 +289,99 @@ export function downloadStudyNotesMarkdown(
   const link = document.createElement('a');
   link.href = url;
   link.download = `chronos-interview-${slug}.md`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function buildRoundtableMarkdown(
+  figureAName: string,
+  figureBName: string,
+  messages: StudyTranscriptMessage[]
+): string {
+  const cleanMessages = messages.filter((m) => m.status !== 'failed' && m.text.trim().length > 0);
+  const dateStr = new Date().toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+
+  const lines: string[] = [
+    `# Chronos Historical Roundtable Study Notes`,
+    ``,
+    `- **Panelists:** ${figureAName} & ${figureBName}`,
+    `- **Date Exported:** ${dateStr}`,
+    `- **Source:** Chronos Pro Roundtable (chronos.starvortexai.com)`,
+    ``,
+    `---`,
+    ``,
+  ];
+
+  cleanMessages.forEach((m) => {
+    lines.push(`### ${m.role === 'user' ? 'Student Moderator' : m.senderName}`);
+    lines.push(m.text.trim());
+    lines.push('');
+  });
+
+  lines.push(`---`);
+  lines.push(`*Tip: Compare how each leader or thinker's era shaped their perspective in this debate.*`);
+  return lines.join('\n');
+}
+
+export function downloadRoundtableMarkdown(
+  figureAName: string,
+  figureBName: string,
+  messages: StudyTranscriptMessage[]
+): void {
+  const md = buildRoundtableMarkdown(figureAName, figureBName, messages);
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const slug = `${figureAName}-vs-${figureBName}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `chronos-roundtable-${slug}.md`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function buildWhatIfMarkdown(scenario: WhatIfScenario): string {
+  const dateStr = new Date().toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+
+  const lines: string[] = [
+    `# Chronos What-If Simulation: ${scenario.title}`,
+    ``,
+    `- **Era:** ${scenario.era}`,
+    `- **Premise:** ${scenario.premise}`,
+    `- **Exported:** ${dateStr}`,
+    ``,
+    `## Point of Divergence`,
+    scenario.pointOfDivergence,
+    ``,
+    `## Real History vs. Alternate Branch`,
+    `- **What Actually Happened:** ${scenario.realHistorySummary}`,
+    `- **Alternate Outcome:** ${scenario.alternateOutcomeSummary}`,
+    ``,
+    `## Ripple Timeline`,
+    ...scenario.timelineStages.flatMap((s) => [`### ${s.timeframe} — ${s.headline}`, s.detail, '']),
+    `## Verified Historical Fact`,
+    scenario.keyHistoricalFact,
+    ``,
+  ];
+
+  return lines.join('\n');
+}
+
+export function downloadWhatIfMarkdown(scenario: WhatIfScenario): void {
+  const md = buildWhatIfMarkdown(scenario);
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const slug = scenario.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48) || 'branch';
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `chronos-what-if-${slug}.md`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

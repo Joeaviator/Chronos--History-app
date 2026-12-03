@@ -1,6 +1,6 @@
 export type Theme = 'futuristic' | 'ancient';
 
-export type AppMode = 'home' | 'history' | 'talk' | 'museum' | 'mythology' | 'mission' | 'visualizer';
+export type AppMode = 'home' | 'history' | 'talk' | 'museum' | 'mythology' | 'mission' | 'visualizer' | 'whatif';
 
 export type TimelinePeriod = 
   | 'Stone Age'
@@ -196,5 +196,29 @@ export interface UserCreditsState {
   plan: CreditPlan;
   monthlyLimit: number;
   creditsUsed: number;
+}
+
+export interface RoundtableTurn {
+  speakerId: string;
+  speakerName: string;
+  message: string;
+}
+
+export interface WhatIfTimelineStage {
+  timeframe: string;
+  headline: string;
+  detail: string;
+}
+
+export interface WhatIfScenario {
+  title: string;
+  era: string;
+  premise: string;
+  pointOfDivergence: string;
+  realHistorySummary: string;
+  alternateOutcomeSummary: string;
+  timelineStages: WhatIfTimelineStage[];
+  keyHistoricalFact: string;
+  nextWhatIfPrompts: string[];
 }
 

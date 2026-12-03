@@ -22,11 +22,19 @@ import { OptimizedImage } from './OptimizedImage';
 import { TemporalBackdrop } from './TemporalBackdrop';
 
 export const LandingPage: React.FC = () => {
-  const { login, enterGuestMode, theme, authError, setAuthError, isLoggingIn } = useApp();
+  const { user, setMode, login, enterGuestMode, theme, authError, setAuthError, isLoggingIn } = useApp();
   const [previewIdx, setPreviewIdx] = useState(1); // Default to Roman Colosseum
   const [activeSpotId, setActiveSpotId] = useState<string | null>(
     CURATED_ATLAS_SCENES[1]?.hotspots[0]?.id || null
   );
+
+  const openRoute = (targetMode: 'home' | 'history' | 'visualizer' | 'mission' | 'talk') => {
+    if (user) {
+      setMode(targetMode);
+    } else {
+      enterGuestMode(targetMode);
+    }
+  };
 
   const previewScene = CURATED_ATLAS_SCENES[previewIdx] || CURATED_ATLAS_SCENES[0];
   const activeSpot = previewScene.hotspots.find((h) => h.id === activeSpotId) || previewScene.hotspots[0];
@@ -83,31 +91,47 @@ export const LandingPage: React.FC = () => {
             <ExternalLink size={12} />
           </a>
 
-          <button
-            onClick={() => enterGuestMode('visualizer')}
-            className={cn(
-              'px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all border whitespace-nowrap shrink-0',
-              theme === 'futuristic'
-                ? 'border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/10'
-                : 'border-amber-700/40 text-amber-300 hover:bg-amber-900/30'
-            )}
-          >
-            Try Free Preview
-          </button>
+          {user ? (
+            <button
+              onClick={() => openRoute('home')}
+              className={cn(
+                'px-5 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap shrink-0',
+                theme === 'futuristic'
+                  ? 'bg-cyan-500 text-black hover:bg-cyan-400'
+                  : 'bg-amber-600 text-white hover:bg-amber-500'
+              )}
+            >
+              Open Dashboard
+            </button>
+          ) : (
+            <>
+              <button
+                onClick={() => openRoute('visualizer')}
+                className={cn(
+                  'px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all border whitespace-nowrap shrink-0',
+                  theme === 'futuristic'
+                    ? 'border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/10'
+                    : 'border-amber-700/40 text-amber-300 hover:bg-amber-900/30'
+                )}
+              >
+                Try Free Preview
+              </button>
 
-          <button
-            onClick={login}
-            disabled={isLoggingIn}
-            className={cn(
-              'px-5 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap shrink-0',
-              theme === 'futuristic'
-                ? 'bg-cyan-500 text-black hover:bg-cyan-400'
-                : 'bg-amber-600 text-white hover:bg-amber-500',
-              isLoggingIn && 'opacity-50 cursor-wait'
-            )}
-          >
-            {isLoggingIn ? 'Redirecting...' : 'Login using Passport'}
-          </button>
+              <button
+                onClick={login}
+                disabled={isLoggingIn}
+                className={cn(
+                  'px-5 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap shrink-0',
+                  theme === 'futuristic'
+                    ? 'bg-cyan-500 text-black hover:bg-cyan-400'
+                    : 'bg-amber-600 text-white hover:bg-amber-500',
+                  isLoggingIn && 'opacity-50 cursor-wait'
+                )}
+              >
+                {isLoggingIn ? 'Redirecting...' : 'Login using Passport'}
+              </button>
+            </>
+          )}
         </div>
       </nav>
 
@@ -206,7 +230,7 @@ export const LandingPage: React.FC = () => {
             <motion.button
               whileHover={{ scale: 1.04, y: -2 }}
               whileTap={{ scale: 0.97 }}
-              onClick={() => enterGuestMode('visualizer')}
+              onClick={() => openRoute('visualizer')}
               className={cn(
                 'px-8 py-4 rounded-xl font-black text-base uppercase tracking-wider flex items-center gap-2 transition-colors sheen-hover relative overflow-hidden',
                 theme === 'futuristic'
@@ -241,7 +265,7 @@ export const LandingPage: React.FC = () => {
             }}
             className="mt-4 text-xs"
           >
-            No account needed to browse the Time Atlas, inspect hotspots, or try 5 Comm-Link questions.
+            No account needed to browse the Time Atlas, inspect hotspots, or try 3 Comm-Link questions.
           </motion.p>
         </motion.div>
       </section>
@@ -372,7 +396,7 @@ export const LandingPage: React.FC = () => {
                     <h3 className="text-xl md:text-2xl font-black text-white">{previewScene.title}</h3>
                   </div>
                   <button
-                    onClick={() => enterGuestMode('visualizer')}
+                    onClick={() => openRoute('visualizer')}
                     className="px-4 py-2 rounded-lg bg-white text-black font-bold text-xs uppercase tracking-wider hover:bg-cyan-300 transition-colors"
                   >
                     Open Full Atlas
@@ -393,15 +417,15 @@ export const LandingPage: React.FC = () => {
               title="Time Atlas & Studio"
               desc="Browse cached scenes free or generate custom eras with annotated hotspots & study posters."
               cta="Open Visualizer"
-              onClick={() => enterGuestMode('visualizer')}
+              onClick={() => openRoute('visualizer')}
               theme={theme}
             />
             <TeaserCard
               icon={<MessageSquare size={28} />}
               title="Comm-Link Interviews"
               desc="Interview Cleopatra, Caesar, Da Vinci, or Einstein—then export a Markdown study sheet."
-              cta="Try 5 Free Questions"
-              onClick={() => enterGuestMode('talk')}
+              cta="Try 3 Free Questions"
+              onClick={() => openRoute('talk')}
               theme={theme}
             />
             <TeaserCard
@@ -409,7 +433,7 @@ export const LandingPage: React.FC = () => {
               title="Interactive Timeline"
               desc="Walk from the Stone Age to the Space Age with curated galleries and fast facts."
               cta="Explore Timeline"
-              onClick={() => enterGuestMode('history')}
+              onClick={() => openRoute('history')}
               theme={theme}
             />
             <TeaserCard
@@ -417,7 +441,7 @@ export const LandingPage: React.FC = () => {
               title="Branching Missions"
               desc="Test tactical decisions in Roman, Viking, and Stone Age operations to earn XP."
               cta="Play First Mission"
-              onClick={() => enterGuestMode('mission')}
+              onClick={() => openRoute('mission')}
               theme={theme}
             />
           </div>
@@ -446,7 +470,7 @@ export const LandingPage: React.FC = () => {
                 '1-click Study Poster & Notes exports',
               ]}
               cta="Start Free Preview"
-              onClick={() => enterGuestMode('visualizer')}
+              onClick={() => openRoute('visualizer')}
               theme={theme}
             />
             <PlanCard
@@ -455,9 +479,9 @@ export const LandingPage: React.FC = () => {
               highlighted
               features={[
                 '100 custom Studio renders / month',
-                'Standard & Enhanced quality modes',
-                'Cloud-synced Time-Journal & Comm-Link',
-                'Full XP & badge sync via Passport',
+                'Historical Roundtable (2-figure debates)',
+                'What-If Alternate History Simulator',
+                'Cloud-synced Time-Journal & exports',
               ]}
               cta="Sign In with Passport"
               onClick={login}
@@ -468,9 +492,9 @@ export const LandingPage: React.FC = () => {
               price="$12/mo"
               features={[
                 '500 Studio renders / month',
+                'Roundtable Debates & What-If Lab unlocked',
                 'Pre-cache scenes once for 30+ students',
                 'Assignment interview & poster exports',
-                'Shared class atlas collections',
               ]}
               cta="Sign In with Passport"
               onClick={login}

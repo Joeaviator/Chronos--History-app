@@ -29,10 +29,22 @@ service cloud.firestore {
 
     function isAdmin() {
       return isVerified() && (
-        request.auth.token.email == "incognitoa350900ulr@gmail.com" ||
+        (('email' in request.auth.token) &&
+         request.auth.token.email is string &&
+         request.auth.token.email.lower() == 'incognitoa350900ulr@gmail.com') ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
       );
+    }
+
+    function isTester() {
+      return isVerified() &&
+             ('email' in request.auth.token) &&
+             request.auth.token.email is string &&
+             request.auth.token.email.lower() in [
+               'incognitoa350900ulr@gmail.com',
+               'jayvenkatesanmeenakshi@gmail.com'
+             ];
     }
 
     function incoming() {
@@ -149,15 +161,38 @@ service cloud.firestore {
                  data.uid == userId &&
                  data.monthKey is string && data.monthKey.size() == 7 && data.monthKey.matches('^[0-9]{4}-[0-9]{2}$') &&
                  data.plan in ['free', 'plus', 'classroom'] &&
-                 data.monthlyLimit is number && data.monthlyLimit >= 0 && data.monthlyLimit <= 5000 &&
-                 data.creditsUsed is number && data.creditsUsed >= 0 && data.creditsUsed <= 5000 &&
+                 (
+                   (data.plan == 'free' && data.monthlyLimit == 5) ||
+                   (data.plan == 'plus' && data.monthlyLimit == 100) ||
+                   (data.plan == 'classroom' && data.monthlyLimit == 500)
+                 ) &&
+                 data.creditsUsed is number && data.creditsUsed >= 0 && data.creditsUsed <= data.monthlyLimit &&
                  (data.updatedAt is timestamp || data.updatedAt == request.time);
         }
 
         allow read: if isOwner(userId) || isAdmin();
-        allow create, update: if isOwner(userId) &&
-                              isValidCredits(incoming()) &&
-                              incoming().updatedAt == request.time;
+        allow create: if isValidCredits(incoming()) &&
+                      incoming().updatedAt == request.time &&
+                      (
+                        isAdmin() ||
+                        (isOwner(userId) && (isTester() || (incoming().plan == 'free' && incoming().monthlyLimit == 5)))
+                      );
+        allow update: if isValidCredits(incoming()) &&
+                      incoming().updatedAt == request.time &&
+                      incoming().uid == existing().uid &&
+                      (
+                        isAdmin() ||
+                        (
+                          isOwner(userId) && (
+                            isTester() ||
+                            (
+                              incoming().plan == existing().plan &&
+                              incoming().monthlyLimit == existing().monthlyLimit &&
+                              (incoming().monthKey != existing().monthKey || incoming().creditsUsed >= existing().creditsUsed)
+                            )
+                          )
+                        )
+                      );
         allow delete: if isAdmin();
       }
     }

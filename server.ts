@@ -9,8 +9,10 @@ import {
   handleChatStream,
   handleHealth,
   handleMuseumStory,
+  handleRoundtable,
   handleVisualizerMetadata,
   handleVisualizerRefine,
+  handleWhatIf,
   PRIMARY_MODEL,
 } from './server/geminiHandler.mjs';
 import { handleVisualizerGenerate } from './server/openaiImageHandler.mjs';
@@ -58,6 +60,14 @@ async function startServer() {
 
   app.post('/api/visualizer/generate', async (req: Request, res: Response) => {
     await handleVisualizerGenerate(req, res);
+  });
+
+  app.post('/api/roundtable', async (req: Request, res: Response) => {
+    await handleRoundtable(req, res);
+  });
+
+  app.post('/api/what-if', async (req: Request, res: Response) => {
+    await handleWhatIf(req, res);
   });
 
   app.use('/api', (_req: Request, res: Response) => {

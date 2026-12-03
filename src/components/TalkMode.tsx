@@ -32,6 +32,7 @@ import {
 import { db, doc, setDoc, increment } from '../firebase';
 import { buildStudyMarkdown, downloadStudyNotesMarkdown } from '../lib/exportStudyCard';
 import { GUEST_CHAT_LIMIT } from '../services/atlasService';
+import { RoundtablePanel } from './RoundtablePanel';
 
 const CATEGORIES: FigureCategory[] = ['Leader', 'Scientist', 'Thinker', 'Explorer', 'Artist', 'Warrior'];
 
@@ -124,6 +125,7 @@ export const TalkMode: React.FC = () => {
   const storageKey = user?.uid ? `chronos_comm_history_${user.uid}` : null;
   const activeFigureStorageKey = user?.uid ? `chronos_active_figure_${user.uid}` : null;
 
+  const [commTab, setCommTab] = useState<'solo' | 'roundtable'>('solo');
   const [selectedCategory, setSelectedCategory] = useState<FigureCategory | 'All'>('All');
   const [activeFigureId, setActiveFigureId] = useState<string | null>(() => {
     if (!activeFigureStorageKey) return null;
@@ -509,7 +511,7 @@ export const TalkMode: React.FC = () => {
         <motion.div
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="text-center mb-16"
+          className="text-center mb-10"
         >
           <h2
             className={cn(
@@ -522,8 +524,46 @@ export const TalkMode: React.FC = () => {
           <p className="text-xl opacity-60">
             Connect with the most influential minds across all of human history.
           </p>
+
+          <div className="inline-flex items-center gap-2 p-1.5 rounded-2xl border border-white/10 bg-black/50 mt-8">
+            <button
+              onClick={() => setCommTab('solo')}
+              className={cn(
+                'px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all',
+                commTab === 'solo'
+                  ? theme === 'futuristic'
+                    ? 'bg-cyan-500 text-black shadow'
+                    : 'bg-amber-600 text-white shadow'
+                  : 'text-white/70 hover:text-white hover:bg-white/5'
+              )}
+            >
+              <User size={15} />
+              <span>1-on-1 Interview</span>
+            </button>
+            <button
+              onClick={() => setCommTab('roundtable')}
+              className={cn(
+                'px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all',
+                commTab === 'roundtable'
+                  ? theme === 'futuristic'
+                    ? 'bg-cyan-500 text-black shadow'
+                    : 'bg-amber-600 text-white shadow'
+                  : 'text-white/70 hover:text-white hover:bg-white/5'
+              )}
+            >
+              <Users size={15} />
+              <span>Roundtable Debate</span>
+              <span className="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 text-[9px] font-black">
+                PRO
+              </span>
+            </button>
+          </div>
         </motion.div>
 
+        {commTab === 'roundtable' ? (
+          <RoundtablePanel />
+        ) : (
+          <>
         {/* Category Filter */}
         <div className="flex flex-wrap justify-center gap-3 mb-12">
           <button
@@ -664,6 +704,8 @@ export const TalkMode: React.FC = () => {
             })}
           </AnimatePresence>
         </div>
+          </>
+        )}
       </div>
     );
   }
