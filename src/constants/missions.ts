@@ -36,14 +36,14 @@ export const MISSIONS: Mission[] = [
             id: 'tent',
             name: 'Contubernium Tent',
             description: 'Leather tent for 8 soldiers.',
-            imageUrl: 'https://image.pollinations.ai/prompt/Roman%20military%20leather%20tent%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=400&model=flux',
+            imageUrl: '/assets/aistudio/Roman_Ridge_Tent_in_Sunlit_Field_2f641980.png',
             function: 'Housing and unit cohesion.'
           },
           {
             id: 'millstone',
             name: 'Hand Mill',
             description: 'Portable stone for grinding grain.',
-            imageUrl: 'https://image.pollinations.ai/prompt/Roman%20hand%20mill%20stone%20for%20grain%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=400&model=flux',
+            imageUrl: '/assets/aistudio/Rustic_Stone_Mill_and_Wheat_Grains_528d37c1.png',
             function: 'Preparing daily rations.'
           }
         ],
@@ -74,12 +74,12 @@ export const MISSIONS: Mission[] = [
           left: {
             title: 'The Soldier\'s Pulse',
             content: 'A thick porridge of wheat or barley, flavored with salt and occasionally lard or vegetables. High in complex carbs for long marches.',
-            imageUrl: 'https://image.pollinations.ai/prompt/Roman%20legionary%20pulse%20porridge%20in%20a%20wooden%20bowl%2C%20simple%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=600&height=600&model=flux'
+            imageUrl: '/assets/aistudio/Gemini_Generated_Image_h4um18h4um18h4um_939422e7.png'
           },
           right: {
             title: 'The Senator\'s Banquet',
             content: 'Multi-course meals featuring exotic meats (dormice, peacock), garum (fermented fish sauce), and honey-sweetened wine.',
-            imageUrl: 'https://image.pollinations.ai/prompt/Exotic%20Roman%20senatorial%20banquet%2C%20many%20dishes%2C%20luxury%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=600&height=600&model=flux'
+            imageUrl: '/assets/aistudio/Gemini_Generated_Image_tqgfe5tqgfe5tqgf_08bb3c92.png'
           }
         },
         xpValue: 200
@@ -219,7 +219,7 @@ export const MISSIONS: Mission[] = [
             id: 'lorica-seg',
             name: 'Lorica Segmentata',
             description: 'Segmented plate armor.',
-            imageUrl: 'https://image.pollinations.ai/prompt/Roman%20Lorica%20Segmentata%20armor%20plates%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=400&model=flux',
+            imageUrl: '/assets/aistudio/Roman_Lorica_Segmentata_Armor_c6e34ac4.png',
             function: 'Provides maximum protection for the torso while maintaining flexibility.'
           }
         ],
@@ -252,7 +252,7 @@ export const MISSIONS: Mission[] = [
             id: 'galea-imperial',
             name: 'Imperial Gallic Galea',
             description: 'Iron helmet with bronze fittings.',
-            imageUrl: 'https://image.pollinations.ai/prompt/Roman%20Galea%20helmet%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=400&model=flux',
+            imageUrl: '/assets/aistudio/Weathered_Roman_Imperial_Helmet_c79779ad.png',
             function: 'Protects the skull, neck, and cheeks while allowing clear sight and sound.'
           }
         ],
@@ -285,7 +285,7 @@ export const MISSIONS: Mission[] = [
             id: 'gladius',
             name: 'Gladius',
             description: 'Short, double-edged stabbing sword.',
-            imageUrl: 'https://image.pollinations.ai/prompt/Roman%20Gladius%20sword%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=400&model=flux',
+            imageUrl: '/assets/aistudio/Ancient_Roman_Gladius_on_Slate_bc522a89.png',
             function: 'Close-quarters stabbing weapon used in formation.'
           }
         ],
@@ -328,7 +328,7 @@ export const MISSIONS: Mission[] = [
             id: 'pilum-item',
             name: 'Pilum',
             description: 'Heavy javelin with a soft iron neck.',
-            imageUrl: 'https://image.pollinations.ai/prompt/Roman%20Pilum%20javelin%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=400&model=flux',
+            imageUrl: '/assets/aistudio/Weathered_Roman_Pilum_on_Smoky_Background_2d3863bc.png',
             function: 'Disables enemy shields and disrupts formations before contact.'
           }
         ],
@@ -361,7 +361,7 @@ export const MISSIONS: Mission[] = [
             id: 'scutum-item',
             name: 'Scutum',
             description: 'Large semi-cylindrical shield.',
-            imageUrl: 'https://image.pollinations.ai/prompt/Roman%20Scutum%20shield%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=400&model=flux',
+            imageUrl: '/assets/aistudio/Gemini_Generated_Image_q03nydq03nydq03n_08ee7492.png',
             function: 'Primary defense and tool for the Testudo formation.'
           }
         ],

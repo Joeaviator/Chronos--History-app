@@ -154,8 +154,12 @@ export const TalkMode: React.FC = () => {
   const conversationsRef = useRef(conversationsByFigure);
   conversationsRef.current = conversationsByFigure;
 
-  // Wipe any leftover guest chat history from storage and reload only when signed in
+  // Wipe any leftover guest chat history from storage and reset locks when identity changes
   useEffect(() => {
+    inFlightRef.current = {};
+    setStreamingTextByFigure({});
+    setConnectionByFigure({});
+
     try {
       sessionStorage.removeItem('chronos_comm_history_guest');
       sessionStorage.removeItem('chronos_active_figure_guest');
@@ -170,6 +174,7 @@ export const TalkMode: React.FC = () => {
       return;
     }
 
+    setGuestSessionChatCount(0);
     setConversationsByFigure(loadStoredConversations(storageKey));
     try {
       const savedFig = sessionStorage.getItem(activeFigureStorageKey);

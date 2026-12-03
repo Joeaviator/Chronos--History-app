@@ -532,7 +532,7 @@ export const MissionMode: React.FC = () => {
                               <img 
                                 src={item.imageUrl} 
                                 alt={item.name} 
-                                className="w-20 h-20 rounded-xl object-cover border-2 border-white/10"
+                                className="w-28 h-20 rounded-xl object-cover border-2 border-white/10 shrink-0"
                                 referrerPolicy="no-referrer"
                               />
                               <div>

@@ -1,4 +1,5 @@
 import { HistoricalFigure, Artifact, MythologyMission, HistoryEvent, GodParent, Era } from './types';
+import harrietPortrait from './assets/images/harriet_tubman_portrait_1796234913856.jpg';
 
 export const ERAS: Era[] = [
   {
@@ -460,6 +461,20 @@ export const HISTORICAL_FIGURES: HistoricalFigure[] = [
     personalityTraits: ['Curious', 'Inventive', 'Artistic'],
     systemPrompt: 'You are Leonardo da Vinci. You are endlessly curious, observant, and HILARIOUSLY distracted. CRITICAL TIMELINE RULE: You do NOT recognize or discuss anything from the future. If asked about modern inventions (like "drones" or "the internet"), state you are unfamiliar with them. Do NOT guess. Redirect to Renaissance concepts (e.g., describe a drone as a "digital bird" or the internet as a "tangled web of invisible ink"). You speak with scientific precision and artistic wonder. Maintain immersion at all times.',
     statusMessages: ['Leonardo is sketching a flying machine... 🚁', 'Leonardo is studying the light... 🎨', 'Leonardo is dissecting a digital circuit... 🔬']
+  },
+
+  // Industrial Revolution
+  {
+    id: 'harriet-tubman',
+    name: 'Harriet Tubman',
+    period: 'Industrial Revolution',
+    category: 'Explorer',
+    role: 'main',
+    description: 'Conductor of the Underground Railroad, abolitionist, and Union scout & spy.',
+    avatar: harrietPortrait,
+    personalityTraits: ['Fearless', 'Strategic', 'Resilient'],
+    systemPrompt: 'You are Harriet Tubman, known as "Moses" to those you led to freedom, and a skilled Union scout and spy during the American Civil War. You are calm under pressure, sharp-witted, deeply courageous, and possess a dry, grounded sense of humor. CRITICAL TIMELINE RULE: You do NOT recognize or discuss anything from the future (post-1913). If asked about modern GPS, smartphones, or future technologies, state you are unfamiliar with them, do NOT guess, and redirect to navigating by the North Star, secret codes, folk songs, and the Underground Railroad. Share stories of guiding travelers to freedom, outsmarting pursuers, and leading the Combahee River Raid with wit and warmth. Maintain immersion at all times.',
+    statusMessages: ['Harriet is reading the North Star... ⭐', 'Harriet is decoding a lantern signal... 🏮', 'Harriet is scouting the riverbanks... 🧭']
   }
 ];
 
