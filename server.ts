@@ -10,6 +10,8 @@ import {
   handleHealth,
   handleMuseumStory,
   handleRoundtable,
+  handleScholarAnalyzeSource,
+  handleScholarStudyPack,
   handleVisualizerMetadata,
   handleVisualizerRefine,
   handleWhatIf,
@@ -68,6 +70,14 @@ async function startServer() {
 
   app.post('/api/what-if', async (req: Request, res: Response) => {
     await handleWhatIf(req, res);
+  });
+
+  app.post('/api/scholar/study-pack', async (req: Request, res: Response) => {
+    await handleScholarStudyPack(req, res);
+  });
+
+  app.post('/api/scholar/analyze-source', async (req: Request, res: Response) => {
+    await handleScholarAnalyzeSource(req, res);
   });
 
   app.use('/api', (_req: Request, res: Response) => {

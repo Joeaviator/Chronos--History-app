@@ -4,13 +4,13 @@ import { useApp } from './Layout';
 import { cn } from '../lib/utils';
 import { HISTORY_EVENTS, ERAS } from '../constants';
 import { HistoryEvent, TimelinePeriod, Era } from '../types';
-import { Info, MapPin, X, Sparkles, ChevronLeft, ChevronRight, Clock, Rocket, MessageSquare, Sword, Home, History, Eye } from 'lucide-react';
+import { Info, MapPin, X, Sparkles, ChevronLeft, ChevronRight, Clock, Rocket, MessageSquare, Sword, Home, History, Eye, GraduationCap } from 'lucide-react';
 
 import { db, doc, setDoc, increment, arrayUnion } from '../firebase';
 import { grantGrindOSXp } from '../services/ecosystemService';
 
 export const HistoryMode: React.FC = () => {
-  const { theme, setMode, setPreferredEra, user, timelineState } = useApp();
+  const { theme, setMode, setPreferredEra, setPreferredStudyContext, hasProAccess, user, timelineState } = useApp();
   const [selectedEra, setSelectedEra] = useState<Era | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<HistoryEvent | null>(null);
   const [activeFact, setActiveFact] = useState<{ label: string; fact: string } | null>(null);
@@ -572,6 +572,23 @@ export const HistoryMode: React.FC = () => {
                 icon={<Sword size={24} />} 
                 label="Start Mission" 
                 onClick={() => setMode('mission')}
+                theme={theme}
+              />
+              <EraActionButton 
+                icon={<GraduationCap size={24} />} 
+                label={hasProAccess ? 'Study Pack' : 'Study Pack (PRO)'} 
+                onClick={() => {
+                  if (!hasProAccess) {
+                    setMode('shop');
+                    return;
+                  }
+                  setPreferredStudyContext({
+                    topic: `${selectedEra.title} (${selectedEra.yearRange})`,
+                    era: selectedEra.title,
+                    conversationContext: `${selectedEra.description} Key events: ${selectedEra.facts.events.slice(0, 3).join('; ')}`,
+                  });
+                  setMode('scholar');
+                }}
                 theme={theme}
               />
             </div>

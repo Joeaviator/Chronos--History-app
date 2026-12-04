@@ -28,12 +28,16 @@ import {
   Check,
   Sparkles,
   LogIn,
+  Volume2,
+  Square,
+  GraduationCap,
 } from 'lucide-react';
 import { db, doc, setDoc, increment } from '../firebase';
 import { buildStudyMarkdown, downloadStudyNotesMarkdown } from '../lib/exportStudyCard';
 import { GUEST_CHAT_LIMIT } from '../services/atlasService';
 import { grantGrindOSXp } from '../services/ecosystemService';
 import { RoundtablePanel } from './RoundtablePanel';
+import { speakHistoricalReply, stopSpeechNarration, isSpeechSynthesisSupported } from '../lib/speechNarration';
 
 const CATEGORIES: FigureCategory[] = ['Leader', 'Scientist', 'Thinker', 'Explorer', 'Artist', 'Warrior'];
 
@@ -121,7 +125,7 @@ function loadStoredConversations(storageKey: string): Record<string, ChatMessage
 }
 
 export const TalkMode: React.FC = () => {
-  const { theme, user, login } = useApp();
+  const { theme, user, login, hasProAccess, setMode, setPreferredStudyContext } = useApp();
   const isSignedIn = Boolean(user?.uid);
   const storageKey = user?.uid ? `chronos_comm_history_${user.uid}` : null;
   const activeFigureStorageKey = user?.uid ? `chronos_active_figure_${user.uid}` : null;
@@ -149,6 +153,7 @@ export const TalkMode: React.FC = () => {
   // Guest message counter resets to 0 on every page refresh (3 free messages per refresh)
   const [guestSessionChatCount, setGuestSessionChatCount] = useState(0);
   const [copiedNotes, setCopiedNotes] = useState(false);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Per-figure lock prevents duplicate sends/retries while a request is active for that figure
@@ -264,6 +269,49 @@ export const TalkMode: React.FC = () => {
     const interval = setInterval(updateStatus, 8000);
     return () => clearInterval(interval);
   }, [activeFigureId, activeFigure]);
+
+  useEffect(() => {
+    setSpeakingMsgId(null);
+    stopSpeechNarration();
+    return () => {
+      stopSpeechNarration();
+    };
+  }, [activeFigureId, commTab]);
+
+  const handleToggleSpeech = (msg: ChatMessage) => {
+    if (!hasProAccess) {
+      setMode('shop');
+      return;
+    }
+    if (speakingMsgId === msg.id) {
+      stopSpeechNarration();
+      setSpeakingMsgId(null);
+      return;
+    }
+    setSpeakingMsgId(msg.id);
+    speakHistoricalReply(msg.text, {
+      onEnd: () => setSpeakingMsgId((prev) => (prev === msg.id ? null : prev)),
+      onError: () => setSpeakingMsgId((prev) => (prev === msg.id ? null : prev)),
+    });
+  };
+
+  const handleQuizFromChat = () => {
+    if (!activeFigure) return;
+    if (!hasProAccess) {
+      setMode('shop');
+      return;
+    }
+    const transcript = buildCleanHistory(messages)
+      .slice(-8)
+      .map((t) => `${t.role === 'user' ? 'Student' : activeFigure.name}: ${t.text}`)
+      .join('\n\n');
+    setPreferredStudyContext({
+      topic: `Interview with ${activeFigure.name}`,
+      era: activeFigure.period,
+      conversationContext: transcript,
+    });
+    setMode('scholar');
+  };
 
   const trackForecastSuccess = useCallback(() => {
     if (!user) return;
@@ -1008,6 +1056,27 @@ export const TalkMode: React.FC = () => {
                   <span className="hidden sm:inline">Study Sheet</span>
                 </button>
 
+                {messages.length >= 2 && (
+                  <button
+                    onClick={handleQuizFromChat}
+                    title={hasProAccess ? 'Generate flashcards & quiz from this interview' : 'Pro feature — Unlock in Star Shop'}
+                    className={cn(
+                      'p-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all',
+                      hasProAccess
+                        ? 'border-amber-400/40 bg-amber-400/15 text-amber-200 hover:bg-amber-400/25'
+                        : 'border-white/15 bg-white/5 text-white/75 hover:bg-white/10'
+                    )}
+                  >
+                    <GraduationCap size={14} />
+                    <span className="hidden sm:inline">Quiz Me</span>
+                    {!hasProAccess && (
+                      <span className="px-1 py-0.5 rounded bg-amber-400/25 text-amber-300 text-[9px] font-black">
+                        PRO
+                      </span>
+                    )}
+                  </button>
+                )}
+
                 <button
                   onClick={handleClearActiveChat}
                   disabled={isTyping}
@@ -1146,6 +1215,28 @@ export const TalkMode: React.FC = () => {
                 >
                   {renderFormattedChatText(msg.text)}
                 </div>
+
+                {msg.role === 'bot' && isSpeechSynthesisSupported() && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handleToggleSpeech(msg)}
+                      title={hasProAccess ? 'Read historical reply aloud' : 'Voice Narration is a Pro perk — click to open Star Shop'}
+                      className={cn(
+                        'px-3 py-1 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 transition-all w-fit',
+                        speakingMsgId === msg.id
+                          ? 'bg-cyan-500 text-black border-cyan-300'
+                          : hasProAccess
+                            ? 'bg-white/5 border-white/15 text-white/75 hover:text-white hover:bg-white/10'
+                            : 'bg-amber-400/10 border-amber-400/30 text-amber-300 hover:bg-amber-400/20'
+                      )}
+                    >
+                      {speakingMsgId === msg.id ? <Square size={11} className="fill-current" /> : <Volume2 size={12} />}
+                      <span>
+                        {speakingMsgId === msg.id ? 'Stop Audio' : hasProAccess ? 'Listen' : 'Listen · PRO'}
+                      </span>
+                    </button>
+                  </div>
+                )}
 
                 {msg.role === 'user' && msg.status === 'failed' && (
                   <div className="flex flex-col sm:flex-row sm:items-center justify-end gap-3 mt-1 px-4 py-3 rounded-2xl bg-red-950/70 border border-red-500/40 text-red-200 text-xs">

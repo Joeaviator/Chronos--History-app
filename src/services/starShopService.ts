@@ -20,18 +20,18 @@ export const STAR_SHOP_CATALOG: StarShopItem[] = [
   {
     id: 'chronos_plus_pass',
     title: 'Chronos Plus Pass',
-    subtitle: 'Pro Tools + 100 Studio Renders / Month',
+    subtitle: 'Pro Suite + 100 Studio Renders / Month',
     description:
-      'Spend shared StarVortexAI Stars to unlock Chronos Plus across your Passport account.',
+      'Spend shared StarVortexAI Stars to unlock every Pro study tool across your Passport account.',
     starCost: 120,
     kind: 'plan',
     targetPlan: 'plus',
     badge: 'POPULAR',
     features: [
-      'Unlock Historical Roundtable (2-figure debates)',
-      'Unlock What-If Alternate History Simulator',
-      '100 custom Scene Studio renders per month',
-      'Cloud-synced Time-Journal & study exports',
+      'Scholar Studio PRO: AI Flashcards, Quizzes & Essay Forge',
+      'Primary Source & Fact-Check Analyzer',
+      'Historical Roundtable & Voice Read-Aloud Narration',
+      'What-If Alternate History Lab + 100 Studio renders/mo',
     ],
   },
   {
@@ -39,16 +39,16 @@ export const STAR_SHOP_CATALOG: StarShopItem[] = [
     title: 'Classroom Pass',
     subtitle: 'Full Pro Suite + 500 Studio Renders / Month',
     description:
-      'Maximum temporal power for group study, presentations, and classroom exploration.',
+      'Maximum temporal power for group study, presentations, AP prep, and classroom exploration.',
     starCost: 300,
     kind: 'plan',
     targetPlan: 'classroom',
     badge: 'BEST VALUE',
     features: [
-      'Everything in Chronos Plus unlocked',
+      'Everything in Chronos Plus unlocked (Scholar, Roundtable, What-If, Voice)',
       '500 custom Scene Studio renders per month',
       'Pre-cache Time Atlas scenes for whole classes',
-      'Full debate & alternate-history export suite',
+      'Full debate, study-pack & primary-source export suite',
     ],
   },
   {

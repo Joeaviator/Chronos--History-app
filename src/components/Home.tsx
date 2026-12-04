@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useApp } from './Layout';
 import { cn } from '../lib/utils';
-import { Clock, MessageSquare, Sparkles, Eye, Target, GitBranch, Star } from 'lucide-react';
+import { Clock, MessageSquare, Sparkles, Eye, Target, GitBranch, Star, GraduationCap } from 'lucide-react';
 
 const PARADOX_FACTS = [
   'TIME PARADOX: Cleopatra lived closer in time to the iPhone than to the building of the Great Pyramid!',
@@ -212,7 +212,7 @@ export const Home: React.FC = () => {
             : 'Listen closely to the whispers of the ancients. The stone remembers what the wind has forgotten.'}
         </motion.p>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6 w-full mb-16">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 w-full mb-16">
           <ModeCard
             index={0}
             title="Timeline"
@@ -252,6 +252,13 @@ export const Home: React.FC = () => {
             desc="Simulate alternate history branches & cause-effect timelines (Pro)."
             onClick={() => setMode('whatif')}
             icon={<GitBranch size={28} />}
+          />
+          <ModeCard
+            index={5}
+            title="Scholar Studio"
+            desc="Generate AI flashcards, self-grading quizzes, essay prompts & primary source fact-checks (Pro)."
+            onClick={() => setMode('scholar')}
+            icon={<GraduationCap size={28} />}
           />
         </div>
 

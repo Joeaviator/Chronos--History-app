@@ -23,6 +23,7 @@ import {
   Check,
   ShieldCheck,
   Star,
+  GraduationCap,
 } from 'lucide-react';
 import { useApp } from './Layout';
 import { cn } from '../lib/utils';
@@ -120,7 +121,7 @@ function mapEraTitleToVisualizerId(eraTitle: string | null): string | null {
 type VisualizerTab = 'atlas' | 'studio' | 'journal';
 
 export const VisualizerMode: React.FC = () => {
-  const { theme, user, resolvedEmail, credits, starWallet, isSuper, refreshCredits, login, setMode, preferredEra, setPreferredEra } = useApp();
+  const { theme, user, resolvedEmail, credits, starWallet, isSuper, hasProAccess, refreshCredits, login, setMode, preferredEra, setPreferredEra, setPreferredStudyContext } = useApp();
 
   const [activeTab, setActiveTab] = useState<VisualizerTab>(preferredEra ? 'studio' : 'atlas');
   const [selectedEra, setSelectedEra] = useState(
@@ -1186,20 +1187,47 @@ export const VisualizerMode: React.FC = () => {
                     )}
                   </div>
 
-                  <button
-                    onClick={handleDownloadPoster}
-                    disabled={isExporting}
-                    className={cn(
-                      'px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all',
-                      theme === 'futuristic'
-                        ? 'bg-cyan-500 text-black hover:bg-cyan-400'
-                        : 'bg-amber-600 text-white hover:bg-amber-500',
-                      isExporting && 'opacity-50'
-                    )}
-                  >
-                    <Download size={15} />
-                    <span>{isExporting ? 'Preparing PNG...' : 'Download Study Poster'}</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      onClick={() => {
+                        if (!hasProAccess) {
+                          setMode('shop');
+                          return;
+                        }
+                        setPreferredStudyContext({
+                          topic: scene.title,
+                          era: scene.era,
+                          conversationContext: `${scene.description}\n\nHistorical Context: ${scene.context}`,
+                        });
+                        setMode('scholar');
+                      }}
+                      title={hasProAccess ? 'Generate flashcards, quiz & essay prompts for this scene' : 'Pro feature — Unlock in Star Shop'}
+                      className={cn(
+                        'px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 border transition-all',
+                        hasProAccess
+                          ? 'bg-amber-400/15 border-amber-400/40 text-amber-200 hover:bg-amber-400/25'
+                          : 'bg-white/5 border-white/15 text-white/80 hover:bg-white/10'
+                      )}
+                    >
+                      <GraduationCap size={15} />
+                      <span>{hasProAccess ? 'Study Pack' : 'Study Pack · PRO'}</span>
+                    </button>
+
+                    <button
+                      onClick={handleDownloadPoster}
+                      disabled={isExporting}
+                      className={cn(
+                        'px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all',
+                        theme === 'futuristic'
+                          ? 'bg-cyan-500 text-black hover:bg-cyan-400'
+                          : 'bg-amber-600 text-white hover:bg-amber-500',
+                        isExporting && 'opacity-50'
+                      )}
+                    >
+                      <Download size={15} />
+                      <span>{isExporting ? 'Preparing PNG...' : 'Download Study Poster'}</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Synthesis & Context Cards */}

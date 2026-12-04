@@ -1,4 +1,4 @@
-import { RoundtableTurn, WhatIfScenario } from '../types';
+import { PrimarySourceAnalysis, RoundtableTurn, ScholarStudyPack, WhatIfScenario } from '../types';
 
 export type ConnectionState = 'connected' | 'connecting' | 'retrying' | 'error';
 
@@ -596,3 +596,112 @@ export async function generateWhatIfSimulation(options: {
 
   throw lastError ?? new ChatApiError('Unable to generate alternate timeline.', 503, 'WHATIF_ERROR', true);
 }
+
+export async function generateScholarStudyPack(options: {
+  topic: string;
+  era?: string;
+  difficulty?: string;
+  conversationContext?: string;
+}): Promise<ScholarStudyPack> {
+  let lastError: ChatApiError | null = null;
+
+  for (let attempt = 1; attempt <= MAX_CLIENT_ATTEMPTS; attempt++) {
+    const { signal: attemptSignal, cleanup, didTimeout } = createAttemptSignal(CLIENT_TIMEOUT_MS);
+    try {
+      const response = await fetch('/api/scholar/study-pack', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(options),
+        signal: attemptSignal,
+      });
+      cleanup();
+
+      if (!response.ok) {
+        throw await parseErrorResponse(response);
+      }
+
+      const contentType = response.headers.get('content-type') || '';
+      if (isHtmlContentType(contentType)) {
+        throw new ChatApiError(
+          'Chronos backend API route is unavailable on this deployment.',
+          502,
+          'API_ROUTE_UNAVAILABLE',
+          false
+        );
+      }
+
+      const data = await response.json();
+      if (data?.studyPack && typeof data.studyPack.topic === 'string') {
+        return data.studyPack as ScholarStudyPack;
+      }
+      throw new ChatApiError('Incomplete study pack returned by server.', 502, 'EMPTY_RESPONSE', true);
+    } catch (err) {
+      cleanup();
+      const normalized = normalizeClientError(err, didTimeout());
+      lastError = normalized;
+      if (!normalized.retryable || attempt >= MAX_CLIENT_ATTEMPTS) {
+        throw normalized;
+      }
+      await sleep(700 * attempt);
+    }
+  }
+
+  throw lastError ?? new ChatApiError('Unable to generate study pack.', 503, 'SCHOLAR_ERROR', true);
+}
+
+export async function analyzePrimarySource(options: {
+  sourceText: string;
+  titleHint?: string;
+}): Promise<PrimarySourceAnalysis> {
+  let lastError: ChatApiError | null = null;
+
+  for (let attempt = 1; attempt <= MAX_CLIENT_ATTEMPTS; attempt++) {
+    const { signal: attemptSignal, cleanup, didTimeout } = createAttemptSignal(CLIENT_TIMEOUT_MS);
+    try {
+      const response = await fetch('/api/scholar/analyze-source', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(options),
+        signal: attemptSignal,
+      });
+      cleanup();
+
+      if (!response.ok) {
+        throw await parseErrorResponse(response);
+      }
+
+      const contentType = response.headers.get('content-type') || '';
+      if (isHtmlContentType(contentType)) {
+        throw new ChatApiError(
+          'Chronos backend API route is unavailable on this deployment.',
+          502,
+          'API_ROUTE_UNAVAILABLE',
+          false
+        );
+      }
+
+      const data = await response.json();
+      if (data?.analysis && typeof data.analysis.title === 'string') {
+        return data.analysis as PrimarySourceAnalysis;
+      }
+      throw new ChatApiError('Incomplete source analysis returned by server.', 502, 'EMPTY_RESPONSE', true);
+    } catch (err) {
+      cleanup();
+      const normalized = normalizeClientError(err, didTimeout());
+      lastError = normalized;
+      if (!normalized.retryable || attempt >= MAX_CLIENT_ATTEMPTS) {
+        throw normalized;
+      }
+      await sleep(700 * attempt);
+    }
+  }
+
+  throw lastError ?? new ChatApiError('Unable to analyze source text.', 503, 'SCHOLAR_SOURCE_ERROR', true);
+}
+

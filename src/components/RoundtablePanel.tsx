@@ -15,6 +15,9 @@ import {
   Shuffle,
   AlertTriangle,
   User as UserIcon,
+  Volume2,
+  Square,
+  GraduationCap,
 } from 'lucide-react';
 import { useApp } from './Layout';
 import { cn } from '../lib/utils';
@@ -27,6 +30,7 @@ import {
   buildRoundtableMarkdown,
   downloadRoundtableMarkdown,
 } from '../lib/exportStudyCard';
+import { speakHistoricalReply, stopSpeechNarration, isSpeechSynthesisSupported } from '../lib/speechNarration';
 
 interface RoundtableEntry extends StudyTranscriptMessage {
   id: string;
@@ -70,7 +74,7 @@ function renderFormattedText(text: string): React.ReactNode {
 }
 
 export const RoundtablePanel: React.FC = () => {
-  const { theme, user, login, hasProAccess, activePlan, isTester, setMode } = useApp();
+  const { theme, user, login, hasProAccess, activePlan, isTester, setMode, setPreferredStudyContext } = useApp();
 
   const [figureAId, setFigureAId] = useState<string>(HISTORICAL_FIGURES[0]?.id || 'cleopatra');
   const [figureBId, setFigureBId] = useState<string>(HISTORICAL_FIGURES[1]?.id || 'caesar');
@@ -79,6 +83,7 @@ export const RoundtablePanel: React.FC = () => {
   const [isSending, setIsSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const figureA = HISTORICAL_FIGURES.find((f) => f.id === figureAId) || HISTORICAL_FIGURES[0];
@@ -95,6 +100,41 @@ export const RoundtablePanel: React.FC = () => {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages, isSending, pairKey]);
+
+  useEffect(() => {
+    setSpeakingMsgId(null);
+    stopSpeechNarration();
+    return () => {
+      stopSpeechNarration();
+    };
+  }, [pairKey]);
+
+  const handleToggleSpeech = (msg: RoundtableEntry) => {
+    if (speakingMsgId === msg.id) {
+      stopSpeechNarration();
+      setSpeakingMsgId(null);
+      return;
+    }
+    setSpeakingMsgId(msg.id);
+    speakHistoricalReply(msg.text, {
+      pitch: msg.slot === 'a' ? 1.04 : 0.96,
+      onEnd: () => setSpeakingMsgId((prev) => (prev === msg.id ? null : prev)),
+      onError: () => setSpeakingMsgId((prev) => (prev === msg.id ? null : prev)),
+    });
+  };
+
+  const handleQuizDebate = () => {
+    const transcript = messages
+      .slice(-8)
+      .map((m) => `${m.senderName}: ${m.text}`)
+      .join('\n\n');
+    setPreferredStudyContext({
+      topic: `Debate: ${figureA.name} vs ${figureB.name}`,
+      era: `${figureA.period} & ${figureB.period}`,
+      conversationContext: transcript,
+    });
+    setMode('scholar');
+  };
 
   const randomizeMatchup = () => {
     if (HISTORICAL_FIGURES.length < 2) return;
@@ -436,6 +476,15 @@ export const RoundtablePanel: React.FC = () => {
                 <Download size={13} />
                 <span>Study Sheet</span>
               </button>
+              {messages.length >= 2 && (
+                <button
+                  onClick={handleQuizDebate}
+                  className="px-3 py-1.5 rounded-lg border border-amber-400/40 bg-amber-400/15 hover:bg-amber-400/25 text-amber-200 text-xs font-bold flex items-center gap-1.5"
+                >
+                  <GraduationCap size={13} />
+                  <span>Quiz Debate</span>
+                </button>
+              )}
               <button
                 onClick={() =>
                   setThreadsByPair((prev) => {
@@ -528,6 +577,20 @@ export const RoundtablePanel: React.FC = () => {
                 >
                   {renderFormattedText(msg.text)}
                 </div>
+                {msg.slot !== 'user' && isSpeechSynthesisSupported() && (
+                  <button
+                    onClick={() => handleToggleSpeech(msg)}
+                    className={cn(
+                      'px-2.5 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1.5 w-fit transition-all',
+                      speakingMsgId === msg.id
+                        ? 'bg-cyan-500 text-black border-cyan-300'
+                        : 'bg-white/5 border-white/15 text-white/70 hover:text-white hover:bg-white/10'
+                    )}
+                  >
+                    {speakingMsgId === msg.id ? <Square size={10} className="fill-current" /> : <Volume2 size={11} />}
+                    <span>{speakingMsgId === msg.id ? 'Stop' : 'Listen'}</span>
+                  </button>
+                )}
               </div>
             </div>
           ))}

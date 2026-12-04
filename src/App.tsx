@@ -7,6 +7,7 @@ import { MuseumMode } from './components/MuseumMode';
 import { MythologyMode } from './components/MythologyMode';
 import { MissionMode } from './components/MissionMode';
 import { WhatIfMode } from './components/WhatIfMode';
+import { ScholarMode } from './components/ScholarMode';
 import { ShopMode } from './components/ShopMode';
 import { LandingPage } from './components/LandingPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -48,6 +49,7 @@ function AppContent() {
       {mode === 'mythology' && <MythologyMode />}
       {mode === 'mission' && <MissionMode />}
       {mode === 'whatif' && <WhatIfMode />}
+      {mode === 'scholar' && <ScholarMode />}
       {mode === 'shop' && <ShopMode />}
     </Layout>
   );

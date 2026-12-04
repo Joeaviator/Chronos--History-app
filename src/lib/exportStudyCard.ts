@@ -1,4 +1,4 @@
-import { VisualizerScene, WhatIfScenario } from '../types';
+import { PrimarySourceAnalysis, ScholarStudyPack, VisualizerScene, WhatIfScenario } from '../types';
 
 function wrapCanvasText(
   ctx: CanvasRenderingContext2D,
@@ -385,3 +385,102 @@ export function downloadWhatIfMarkdown(scenario: WhatIfScenario): void {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export function buildScholarPackMarkdown(pack: ScholarStudyPack): string {
+  const dateStr = new Date().toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+
+  const lines: string[] = [
+    `# Chronos Scholar Study Pack: ${pack.topic}`,
+    ``,
+    `- **Era:** ${pack.era}`,
+    `- **Level:** ${pack.difficulty}`,
+    `- **Exported:** ${dateStr}`,
+    ``,
+    `## Executive Summary`,
+    pack.summary,
+    ``,
+    `## Flashcards`,
+    ...pack.flashcards.flatMap((c, i) => [
+      `### ${i + 1}. ${c.term} (${c.eraOrDate})`,
+      `- **Prompt:** ${c.frontPrompt}`,
+      `- **Answer:** ${c.backAnswer}`,
+      `- **Memory Hook:** ${c.memoryHook}`,
+      ``,
+    ]),
+    `## Practice Quiz`,
+    ...pack.quiz.flatMap((q, i) => [
+      `### Q${i + 1}. ${q.question}`,
+      ...q.options.map((opt, idx) => `${String.fromCharCode(65 + idx)}. ${opt}${idx === q.correctIndex ? ' *(Correct)*' : ''}`),
+      `> **Explanation:** ${q.explanation}`,
+      ``,
+    ]),
+    `## Essay Thesis Prompts`,
+    ...pack.essayPrompts.map((p, i) => `${i + 1}. ${p}`),
+    ``,
+    `## Key Historical Evidence`,
+    ...pack.keyEvidence.map((e) => `- ${e}`),
+    ``,
+  ];
+
+  return lines.join('\n');
+}
+
+export function downloadScholarPackMarkdown(pack: ScholarStudyPack): void {
+  const md = buildScholarPackMarkdown(pack);
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const slug = pack.topic.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48) || 'study-pack';
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `chronos-study-pack-${slug}.md`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function buildSourceAnalysisMarkdown(analysis: PrimarySourceAnalysis): string {
+  const dateStr = new Date().toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+
+  return [
+    `# Chronos Primary Source & Fact-Check Report: ${analysis.title}`,
+    ``,
+    `- **Origin / Era:** ${analysis.eraOrOrigin}`,
+    `- **Exported:** ${dateStr}`,
+    ``,
+    `## Historical Context`,
+    analysis.historicalContext,
+    ``,
+    `## Key Arguments & Takeaways`,
+    ...analysis.keyArguments.map((arg) => `- ${arg}`),
+    ``,
+    `## Perspective & Bias Lens`,
+    analysis.biasAndPerspective,
+    ``,
+    `## Fact-Check & Misconception Notes`,
+    ...analysis.factCheckNotes.map((note) => `- ${note}`),
+    ``,
+    `## Citation-Ready Summary`,
+    analysis.citationSummary,
+    ``,
+  ].join('\n');
+}
+
+export function downloadSourceAnalysisMarkdown(analysis: PrimarySourceAnalysis): void {
+  const md = buildSourceAnalysisMarkdown(analysis);
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const slug = analysis.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48) || 'source-analysis';
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `chronos-source-analysis-${slug}.md`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+

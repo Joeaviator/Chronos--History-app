@@ -1,6 +1,6 @@
 export type Theme = 'futuristic' | 'ancient';
 
-export type AppMode = 'home' | 'history' | 'talk' | 'museum' | 'mythology' | 'mission' | 'visualizer' | 'whatif' | 'shop';
+export type AppMode = 'home' | 'history' | 'talk' | 'museum' | 'mythology' | 'mission' | 'visualizer' | 'whatif' | 'scholar' | 'shop';
 
 export type TimelinePeriod = 
   | 'Stone Age'
@@ -252,3 +252,42 @@ export interface StarShopItem {
   badge?: string;
   features: string[];
 }
+
+export interface StudyFlashcard {
+  id: string;
+  term: string;
+  eraOrDate: string;
+  frontPrompt: string;
+  backAnswer: string;
+  memoryHook: string;
+}
+
+export interface StudyQuizQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface ScholarStudyPack {
+  topic: string;
+  era: string;
+  difficulty: string;
+  summary: string;
+  flashcards: StudyFlashcard[];
+  quiz: StudyQuizQuestion[];
+  essayPrompts: string[];
+  keyEvidence: string[];
+}
+
+export interface PrimarySourceAnalysis {
+  title: string;
+  eraOrOrigin: string;
+  historicalContext: string;
+  keyArguments: string[];
+  biasAndPerspective: string;
+  factCheckNotes: string[];
+  citationSummary: string;
+}
+

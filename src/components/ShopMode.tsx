@@ -381,7 +381,14 @@ export const ShopMode: React.FC = () => {
           <h3 className="text-sm font-black uppercase tracking-widest opacity-75">
             Where Your Unlocks Work
           </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              onClick={() => setMode('scholar')}
+              className="p-3.5 rounded-2xl border border-amber-400/25 bg-amber-400/10 hover:bg-amber-400/15 text-left transition-all"
+            >
+              <p className="text-xs font-black text-amber-300">Scholar Studio PRO</p>
+              <p className="text-[11px] opacity-70 mt-1">Flashcards, Quizzes & Source Fact-Check</p>
+            </button>
             <button
               onClick={() => setMode('whatif')}
               className="p-3.5 rounded-2xl border border-white/10 bg-white/5 hover:bg-white/10 text-left transition-all"
@@ -393,8 +400,8 @@ export const ShopMode: React.FC = () => {
               onClick={() => setMode('talk')}
               className="p-3.5 rounded-2xl border border-white/10 bg-white/5 hover:bg-white/10 text-left transition-all"
             >
-              <p className="text-xs font-black text-amber-300">Roundtable Pro</p>
-              <p className="text-[11px] opacity-65 mt-1">2-figure live debates</p>
+              <p className="text-xs font-black text-purple-300">Roundtable & Voice Audio</p>
+              <p className="text-[11px] opacity-65 mt-1">2-figure debates + read-aloud replies</p>
             </button>
             <button
               onClick={() => setMode('visualizer')}
