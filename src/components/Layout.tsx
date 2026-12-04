@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { Theme, AppMode, CreditPlan, UserCreditsState } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
 import { OptimizedImage } from './OptimizedImage';
-import { Sparkles, Scroll, Clock, MessageSquare, Home, LogIn, LogOut, Target, Eye, ArrowUp, ArrowDown, ExternalLink, GitBranch, Crown } from 'lucide-react';
+import { Sparkles, Scroll, Clock, MessageSquare, Home, LogIn, LogOut, Target, Eye, ArrowUp, ArrowDown, ExternalLink, GitBranch, Crown, Zap } from 'lucide-react';
 import { cn } from '../lib/utils';
 import {
   auth,
@@ -17,6 +17,8 @@ import {
 } from '../firebase';
 import {
   CHRONOS_APP_ID,
+  GRINDOS_XP_EVENT,
+  GrindOSXpEventDetail,
   STARVORTEX_MAINFRAME_URL,
   buildPassportLoginUrl,
   syncEcosystemUser,
@@ -26,6 +28,7 @@ import {
   PLAN_LIMITS,
   fetchUserCredits,
   isProPlan,
+  isSuperAccount,
   isTesterAccount,
   setTesterPlan,
 } from '../services/atlasService';
@@ -51,6 +54,7 @@ interface AppContextType {
   activePlan: CreditPlan;
   hasProAccess: boolean;
   isTester: boolean;
+  isSuper: boolean;
   isSwitchingPlan: boolean;
   switchTesterPlan: (targetPlan: CreditPlan) => Promise<void>;
   refreshCredits: () => Promise<void>;
@@ -182,8 +186,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCredits(updated);
   }, [user, resolvedEmail]);
 
+  const isSuper = Boolean(user && isSuperAccount(resolvedEmail || user.email));
   const isTester = Boolean(user && isTesterAccount(resolvedEmail || user.email));
-  const activePlan: CreditPlan = credits?.plan || 'free';
+  const activePlan: CreditPlan = credits?.plan || (isSuper ? 'classroom' : 'free');
   const hasProAccess = Boolean(user && isProPlan(activePlan));
 
   const switchTesterPlan = useCallback(
@@ -408,7 +413,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   return (
     <AppContext.Provider value={{ 
-      theme, setTheme, mode, setMode, user, resolvedEmail, credits, activePlan, hasProAccess, isTester, isSwitchingPlan, switchTesterPlan, refreshCredits, loading, isLoggingIn, isHandlingCallback, login, logout, authError, setAuthError,
+      theme, setTheme, mode, setMode, user, resolvedEmail, credits, activePlan, hasProAccess, isTester, isSuper, isSwitchingPlan, switchTesterPlan, refreshCredits, loading, isLoggingIn, isHandlingCallback, login, logout, authError, setAuthError,
       guestMode, showLanding, enterGuestMode, exitGuestMode, preferredEra, setPreferredEra,
       timelineState: {
         activeEraId,
@@ -544,6 +549,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     credits,
     hasProAccess,
     isTester,
+    isSuper,
     isSwitchingPlan,
     switchTesterPlan,
     login,
@@ -554,6 +560,22 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
   const [scrollY, setScrollY] = useState(0);
+  const [xpToasts, setXpToasts] = useState<Array<GrindOSXpEventDetail & { toastKey: string }>>([]);
+
+  useEffect(() => {
+    const handleGrindOSXp = (event: Event) => {
+      const detail = (event as CustomEvent<GrindOSXpEventDetail>).detail;
+      if (!detail) return;
+      const toastKey = `${detail.id}_${Math.random().toString(36).slice(2, 7)}`;
+      setXpToasts((prev) => [...prev.slice(-2), { ...detail, toastKey }]);
+      window.setTimeout(() => {
+        setXpToasts((prev) => prev.filter((item) => item.toastKey !== toastKey));
+      }, 3800);
+    };
+
+    window.addEventListener(GRINDOS_XP_EVENT, handleGrindOSXp);
+    return () => window.removeEventListener(GRINDOS_XP_EVENT, handleGrindOSXp);
+  }, []);
 
   // Preload critical assets
   useEffect(() => {
@@ -755,7 +777,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           ) : null}
         </AnimatePresence>
 
-        {/* Tester-Only Plan Switcher (Invisible to all non-tester accounts) */}
+        {/* Tester / Super Pass Plan Switcher (Invisible to standard accounts) */}
         {isTester && (
           <div
             className={cn(
@@ -766,7 +788,9 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             )}
           >
             <Crown size={12} className="text-amber-400 shrink-0" />
-            <span className="uppercase tracking-wider text-amber-300/90 hidden sm:inline">Tester Pass:</span>
+            <span className="uppercase tracking-wider text-amber-300/90 hidden sm:inline">
+              {isSuper ? 'Super Pass:' : 'Tester Pass:'}
+            </span>
             {(['free', 'plus', 'classroom'] as CreditPlan[]).map((planKey) => {
               const active = activePlan === planKey;
               const shortLabel = planKey === 'free' ? 'Free' : planKey === 'plus' ? 'Plus' : 'Class';
@@ -788,7 +812,11 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 </button>
               );
             })}
-            {credits && (
+            {isSuper ? (
+              <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 uppercase tracking-wider text-[9px] font-black hidden md:inline">
+                FREE ACCESS
+              </span>
+            ) : credits && (
               <span className="text-[10px] opacity-65 pl-1 hidden md:inline tabular-nums">
                 {Math.max(0, credits.monthlyLimit - credits.creditsUsed)}/{credits.monthlyLimit}
               </span>
@@ -832,6 +860,44 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             )} />
           )}
         </div>
+      </div>
+
+      {/* GrindOS Ecosystem XP Bridge Toasts */}
+      <div className="fixed bottom-6 right-6 z-[130] flex flex-col items-end gap-2 pointer-events-none">
+        <AnimatePresence>
+          {xpToasts.map((toast) => (
+            <motion.div
+              key={toast.toastKey}
+              initial={{ opacity: 0, y: 16, scale: 0.94 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 10, scale: 0.94 }}
+              transition={{ duration: 0.25 }}
+              className={cn(
+                'flex items-center gap-2.5 px-4 py-2.5 rounded-2xl border backdrop-blur-xl shadow-2xl max-w-xs',
+                theme === 'futuristic'
+                  ? 'bg-[#07131a]/95 border-cyan-400/50 text-cyan-100 shadow-cyan-500/20'
+                  : 'bg-[#21170e]/95 border-amber-500/50 text-amber-100 shadow-amber-900/30'
+              )}
+            >
+              <div
+                className={cn(
+                  'p-1.5 rounded-lg shrink-0',
+                  theme === 'futuristic'
+                    ? 'bg-cyan-400/20 text-cyan-300'
+                    : 'bg-amber-500/20 text-amber-300'
+                )}
+              >
+                <Zap size={14} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-black tracking-wide leading-tight">
+                  +{toast.baseXp} XP · +{toast.shards} Shards synced to GrindOS
+                </p>
+                <p className="text-[10px] opacity-75 truncate">{toast.label}</p>
+              </div>
+            </motion.div>
+          ))}
+        </AnimatePresence>
       </div>
     </div>
   );

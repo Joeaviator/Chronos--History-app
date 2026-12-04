@@ -7,6 +7,7 @@ import { HistoryEvent, TimelinePeriod, Era } from '../types';
 import { Info, MapPin, X, Sparkles, ChevronLeft, ChevronRight, Clock, Rocket, MessageSquare, Sword, Home, History, Eye } from 'lucide-react';
 
 import { db, doc, setDoc, increment, arrayUnion } from '../firebase';
+import { grantGrindOSXp } from '../services/ecosystemService';
 
 export const HistoryMode: React.FC = () => {
   const { theme, setMode, setPreferredEra, user, timelineState } = useApp();
@@ -20,6 +21,7 @@ export const HistoryMode: React.FC = () => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const nodeRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const awardedXpKeysRef = useRef<Set<string>>(new Set());
 
   const updateScrollProgress = () => {
     const el = scrollRef.current;
@@ -94,6 +96,16 @@ export const HistoryMode: React.FC = () => {
         uid: user.uid,
         unlockedEras: arrayUnion(selectedEra.title)
       }, { merge: true }).catch(err => console.error('Error tracking unlocked era:', err));
+
+      const eraKey = `era:${selectedEra.id}`;
+      if (!awardedXpKeysRef.current.has(eraKey)) {
+        awardedXpKeysRef.current.add(eraKey);
+        grantGrindOSXp({
+          category: 'knowledge',
+          baseXp: 25,
+          label: `Explored Era: ${selectedEra.title}`,
+        }).catch(() => {});
+      }
     }
   }, [selectedEra, user]);
 
@@ -104,6 +116,16 @@ export const HistoryMode: React.FC = () => {
         uid: user.uid,
         timeline_events_tracked: increment(1)
       }, { merge: true }).catch(err => console.error('Error tracking event:', err));
+
+      const eventKey = `event:${selectedEvent.id}`;
+      if (!awardedXpKeysRef.current.has(eventKey)) {
+        awardedXpKeysRef.current.add(eventKey);
+        grantGrindOSXp({
+          category: 'knowledge',
+          baseXp: 35,
+          label: `Timeline Event: ${selectedEvent.title}`,
+        }).catch(() => {});
+      }
     }
   }, [selectedEvent, user]);
 

@@ -31,7 +31,10 @@ service cloud.firestore {
       return isVerified() && (
         (('email' in request.auth.token) &&
          request.auth.token.email is string &&
-         request.auth.token.email.lower() == 'incognitoa350900ulr@gmail.com') ||
+         request.auth.token.email.lower() in [
+           'incognitoa350900ulr@gmail.com',
+           'joshuakar.aviator@gmail.com'
+         ]) ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
       );
@@ -43,7 +46,8 @@ service cloud.firestore {
              request.auth.token.email is string &&
              request.auth.token.email.lower() in [
                'incognitoa350900ulr@gmail.com',
-               'jayvenkatesanmeenakshi@gmail.com'
+               'jayvenkatesanmeenakshi@gmail.com',
+               'joshuakar.aviator@gmail.com'
              ];
     }
 
@@ -76,7 +80,8 @@ service cloud.firestore {
                (!('photoURL' in data) || data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 1000)) &&
                (!('lastLogin' in data) || (data.lastLogin is timestamp || data.lastLogin == request.time)) &&
                (!('lastSyncApp' in data) || (data.lastSyncApp is string && data.lastSyncApp.size() <= 100)) &&
-               (!('appsUsed' in data) || (data.appsUsed is list && data.appsUsed.size() <= 50));
+               (!('appsUsed' in data) || (data.appsUsed is list && data.appsUsed.size() <= 50)) &&
+               (!('externalXpQueue' in data) || (data.externalXpQueue is list && data.externalXpQueue.size() <= 500));
       }
 
       allow read: if isOwner(userId) || isAdmin();

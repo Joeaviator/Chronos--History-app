@@ -329,20 +329,36 @@ export function incrementGuestUsage(field: 'chatCount' | 'visualizerCount'): Gue
 export const TESTER_EMAILS = [
   'incognitoa350900ulr@gmail.com',
   'jayvenkatesanmeenakshi@gmail.com',
+  'joshuakar.aviator@gmail.com',
 ] as const;
+
+export const SUPER_EMAILS = [
+  'joshuakar.aviator@gmail.com',
+] as const;
+
+export function isSuperAccount(email?: string | null): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  return (SUPER_EMAILS as readonly string[]).includes(normalized);
+}
 
 export function isTesterAccount(email?: string | null): boolean {
   if (!email) return false;
   const normalized = email.trim().toLowerCase();
-  return (TESTER_EMAILS as readonly string[]).includes(normalized);
+  return (TESTER_EMAILS as readonly string[]).includes(normalized) || isSuperAccount(normalized);
 }
 
 export function isProPlan(plan?: CreditPlan | null): boolean {
   return plan === 'plus' || plan === 'classroom';
 }
 
-function readLocalCredits(uid: string, allowTesterOverride = false): UserCreditsState {
+function getManualPlanOverrideKey(uid: string): string {
+  return `chronos_manual_plan_${uid}`;
+}
+
+function readLocalCredits(uid: string, allowTesterOverride = false, isSuper = false): UserCreditsState {
   const monthKey = getCurrentMonthKey();
+  const defaultPlan: CreditPlan = isSuper ? 'classroom' : 'free';
   try {
     const raw = localStorage.getItem(`${LOCAL_CREDITS_KEY}_${uid}`);
     if (raw) {
@@ -357,14 +373,17 @@ function readLocalCredits(uid: string, allowTesterOverride = false): UserCredits
             creditsUsed: Math.min(PLAN_LIMITS.free.monthlyLimit, Math.max(0, Number(parsed.creditsUsed || 0))),
           };
         }
-        const safePlan: CreditPlan =
+        let safePlan: CreditPlan =
           parsed.plan === 'plus' || parsed.plan === 'classroom' ? parsed.plan : 'free';
+        if (isSuper && safePlan === 'free' && !localStorage.getItem(getManualPlanOverrideKey(uid))) {
+          safePlan = 'classroom';
+        }
         return {
           uid,
           monthKey,
           plan: safePlan,
           monthlyLimit: PLAN_LIMITS[safePlan].monthlyLimit,
-          creditsUsed: Math.max(0, Number(parsed.creditsUsed || 0)),
+          creditsUsed: isSuper ? 0 : Math.max(0, Number(parsed.creditsUsed || 0)),
         };
       }
     }
@@ -374,8 +393,8 @@ function readLocalCredits(uid: string, allowTesterOverride = false): UserCredits
   return {
     uid,
     monthKey,
-    plan: 'free',
-    monthlyLimit: PLAN_LIMITS.free.monthlyLimit,
+    plan: defaultPlan,
+    monthlyLimit: PLAN_LIMITS[defaultPlan].monthlyLimit,
     creditsUsed: 0,
   };
 }
@@ -394,15 +413,40 @@ export async function fetchUserCredits(
 ): Promise<UserCreditsState> {
   const monthKey = getCurrentMonthKey();
   const isTester = isTesterAccount(email);
-  const localFallback = readLocalCredits(uid, isTester);
+  const isSuper = isSuperAccount(email);
+  const localFallback = readLocalCredits(uid, isTester, isSuper);
 
   try {
     const creditsRef = doc(db, 'users', uid, 'credits', 'monthly');
     const snap = await getDoc(creditsRef);
     if (snap.exists()) {
       const data = snap.data() as Partial<UserCreditsState>;
-      const plan: CreditPlan =
+      let plan: CreditPlan =
         data.plan === 'plus' || data.plan === 'classroom' ? data.plan : 'free';
+      let hasManualSwitch = false;
+      try {
+        hasManualSwitch = Boolean(localStorage.getItem(getManualPlanOverrideKey(uid)));
+      } catch {
+        hasManualSwitch = false;
+      }
+
+      if (isSuper && plan === 'free' && !hasManualSwitch) {
+        plan = 'classroom';
+        const upgraded: UserCreditsState = {
+          uid,
+          monthKey,
+          plan: 'classroom',
+          monthlyLimit: PLAN_LIMITS.classroom.monthlyLimit,
+          creditsUsed: 0,
+        };
+        writeLocalCredits(upgraded);
+        setDoc(creditsRef, {
+          ...upgraded,
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+        return upgraded;
+      }
+
       const monthlyLimit = PLAN_LIMITS[plan].monthlyLimit;
       const isSameMonth = data.monthKey === monthKey;
       const state: UserCreditsState = {
@@ -410,7 +454,11 @@ export async function fetchUserCredits(
         monthKey,
         plan,
         monthlyLimit,
-        creditsUsed: isSameMonth ? Math.min(monthlyLimit, Math.max(0, Number(data.creditsUsed || 0))) : 0,
+        creditsUsed: isSuper
+          ? 0
+          : isSameMonth
+            ? Math.min(monthlyLimit, Math.max(0, Number(data.creditsUsed || 0)))
+            : 0,
       };
       writeLocalCredits(state);
       return state;
@@ -435,6 +483,13 @@ export async function setTesterPlan(
     throw new Error('Plan switching is restricted to authorized tester accounts.');
   }
 
+  try {
+    localStorage.setItem(getManualPlanOverrideKey(uid), targetPlan);
+  } catch {
+    // ignore
+  }
+
+  const isSuper = isSuperAccount(email);
   const current = await fetchUserCredits(uid, email);
   const nextLimit = PLAN_LIMITS[targetPlan].monthlyLimit;
   const next: UserCreditsState = {
@@ -442,7 +497,7 @@ export async function setTesterPlan(
     monthKey: getCurrentMonthKey(),
     plan: targetPlan,
     monthlyLimit: nextLimit,
-    creditsUsed: Math.min(nextLimit, Math.max(0, current.creditsUsed)),
+    creditsUsed: isSuper ? 0 : Math.min(nextLimit, Math.max(0, current.creditsUsed)),
   };
 
   writeLocalCredits(next);
@@ -466,6 +521,9 @@ export async function recordCreditUsage(
   email?: string | null
 ): Promise<UserCreditsState> {
   const current = await fetchUserCredits(uid, email);
+  if (isSuperAccount(email)) {
+    return current;
+  }
   const next: UserCreditsState = {
     ...current,
     creditsUsed: Math.min(current.monthlyLimit, current.creditsUsed + Math.max(0, amount)),

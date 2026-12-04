@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useApp } from './Layout';
 import { cn } from '../lib/utils';
 import { ARTIFACTS } from '../constants';
 import { Artifact } from '../types';
 import { getMuseumStory } from '../services/gemini';
+import { grantGrindOSXp } from '../services/ecosystemService';
 import { OptimizedImage } from './OptimizedImage';
 import { BookOpen, Sparkles, X, Loader2, Scroll } from 'lucide-react';
 
@@ -14,6 +15,7 @@ export const MuseumMode: React.FC = () => {
   const [aiStory, setAiStory] = useState<string | null>(null);
   const [storyError, setStoryError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const examinedIdsRef = useRef<Set<string>>(new Set());
 
   const handleArtifactClick = async (artifact: Artifact) => {
     setSelectedArtifact(artifact);
@@ -23,6 +25,14 @@ export const MuseumMode: React.FC = () => {
     try {
       const story = await getMuseumStory(artifact.name, artifact.story);
       setAiStory(story);
+      if (!examinedIdsRef.current.has(artifact.id)) {
+        examinedIdsRef.current.add(artifact.id);
+        grantGrindOSXp({
+          category: 'knowledge',
+          baseXp: 20,
+          label: `Examined Artifact: ${artifact.name}`,
+        }).catch(() => {});
+      }
     } catch (err) {
       setStoryError(err instanceof Error ? err.message : 'Could not reach the museum curator.');
     } finally {

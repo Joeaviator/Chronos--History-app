@@ -21,6 +21,7 @@ import {
 import { useApp } from './Layout';
 import { cn } from '../lib/utils';
 import { PLAN_LIMITS } from '../services/atlasService';
+import { grantGrindOSXp } from '../services/ecosystemService';
 import { generateWhatIfSimulation } from '../services/gemini';
 import { buildWhatIfMarkdown, downloadWhatIfMarkdown } from '../lib/exportStudyCard';
 import { WhatIfScenario } from '../types';
@@ -107,6 +108,11 @@ export const WhatIfMode: React.FC = () => {
       if (!asFollowUp) {
         setPremiseInput(clean);
       }
+      grantGrindOSXp({
+        category: 'knowledge',
+        baseXp: 35,
+        label: `What-If Forecast: ${scenario.title}`,
+      }).catch(() => {});
     } catch (err: any) {
       setErrorMsg(err?.message || 'Unable to simulate this alternate timeline right now.');
     } finally {

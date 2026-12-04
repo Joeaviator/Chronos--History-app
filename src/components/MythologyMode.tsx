@@ -4,6 +4,7 @@ import { useApp } from './Layout';
 import { cn } from '../lib/utils';
 import { MYTHOLOGY_MISSIONS, GOD_PARENTS } from '../constants';
 import { OptimizedImage } from './OptimizedImage';
+import { grantGrindOSXp } from '../services/ecosystemService';
 import { 
   Sword, Shield, Zap, Waves, Brain, X, CheckCircle2, Rocket, ArrowLeft, Sparkles, 
   Crown, Leaf, Sun, Moon, Heart, Flame, Send, GlassWater, Info, AlertCircle, HelpCircle
@@ -54,6 +55,13 @@ export const MythologyMode: React.FC = () => {
     
     if (selectedAnswer === activeMission.challenge.correctAnswer) {
       setIsCorrect(true);
+      if (!completedMissions.includes(activeMission.id)) {
+        grantGrindOSXp({
+          category: 'knowledge',
+          baseXp: 40,
+          label: `Mastered Trial: ${activeMission.title}`,
+        }).catch(() => {});
+      }
       setTimeout(() => setMissionStep('complete'), 1000);
     } else {
       setIsCorrect(false);

@@ -20,6 +20,7 @@ import { useApp } from './Layout';
 import { cn } from '../lib/utils';
 import { HISTORICAL_FIGURES } from '../constants';
 import { PLAN_LIMITS } from '../services/atlasService';
+import { grantGrindOSXp } from '../services/ecosystemService';
 import { sendRoundtableMessage } from '../services/gemini';
 import {
   StudyTranscriptMessage,
@@ -189,6 +190,11 @@ export const RoundtablePanel: React.FC = () => {
         ...prev,
         [pairKey]: [...(prev[pairKey] || nextThreadBeforeReply), ...botEntries],
       }));
+      grantGrindOSXp({
+        category: 'knowledge',
+        baseXp: 30,
+        label: `Roundtable Debate: ${figureA.name} vs ${figureB.name}`,
+      }).catch(() => {});
     } catch (err: any) {
       setErrorMsg(err?.message || 'Unable to connect both panelists right now. Try again.');
     } finally {

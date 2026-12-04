@@ -4,7 +4,7 @@ import { BookOpen, Eye, Zap, CheckCircle2, ChevronRight, ChevronLeft, Trophy, In
 import { Mission, UserProgress } from '../types';
 import { MISSIONS } from '../constants/missions';
 import { HISTORICAL_FIGURES } from '../constants';
-import { readLocalProgress } from '../services/ecosystemService';
+import { readLocalProgress, grantGrindOSXp } from '../services/ecosystemService';
 import { useApp } from './Layout';
 import { cn } from '../lib/utils';
 import { db, doc, setDoc, increment, arrayUnion, onSnapshot, handleFirestoreError, OperationType } from '../firebase';
@@ -169,6 +169,12 @@ export const MissionMode: React.FC = () => {
         totalPoints: increment(earnedXp),
         accuracy_score: Math.round(newAccuracy)
       }, { merge: true }).catch(() => {});
+
+      grantGrindOSXp({
+        category: 'knowledge',
+        baseXp: earnedXp,
+        label: `Completed Mission: ${currentMission.title}`,
+      }).catch(() => {});
     } else {
       const existing = readLocalProgress() || {};
       const nextCompleted = Array.from(new Set([...(existing.completedMissions || []), currentMission.id]));

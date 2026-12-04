@@ -42,6 +42,7 @@ import {
   removeSceneFromJournal,
   saveSceneToJournal,
 } from '../services/atlasService';
+import { grantGrindOSXp } from '../services/ecosystemService';
 import { VisualizerScene } from '../types';
 
 const eras = [
@@ -117,7 +118,7 @@ function mapEraTitleToVisualizerId(eraTitle: string | null): string | null {
 type VisualizerTab = 'atlas' | 'studio' | 'journal';
 
 export const VisualizerMode: React.FC = () => {
-  const { theme, user, resolvedEmail, credits, refreshCredits, login, preferredEra, setPreferredEra } = useApp();
+  const { theme, user, resolvedEmail, credits, isSuper, refreshCredits, login, preferredEra, setPreferredEra } = useApp();
 
   const [activeTab, setActiveTab] = useState<VisualizerTab>(preferredEra ? 'studio' : 'atlas');
   const [selectedEra, setSelectedEra] = useState(
@@ -194,9 +195,11 @@ export const VisualizerMode: React.FC = () => {
     ? Math.max(0, credits.monthlyLimit - credits.creditsUsed)
     : 0;
   const remainingGuestCredits = Math.max(0, GUEST_VISUALIZER_LIMIT - guestUsage.visualizerCount);
-  const quotaExceeded = user
-    ? Boolean(credits && remainingUserCredits < creditCost)
-    : remainingGuestCredits <= 0;
+  const quotaExceeded = isSuper
+    ? false
+    : user
+      ? Boolean(credits && remainingUserCredits < creditCost)
+      : remainingGuestCredits <= 0;
 
   const showTemporaryStatus = (msg: string) => {
     setStatusMsg(msg);
@@ -386,6 +389,11 @@ export const VisualizerMode: React.FC = () => {
       if (user) {
         await recordCreditUsage(user.uid, creditCost, resolvedEmail || user.email);
         await refreshCredits();
+        grantGrindOSXp({
+          category: 'creation',
+          baseXp: 30,
+          label: `Visualized Scene: ${generatedScene.title}`,
+        }).catch(() => {});
       } else {
         const nextGuest = incrementGuestUsage('visualizerCount');
         setGuestUsage(nextGuest);
@@ -456,7 +464,7 @@ export const VisualizerMode: React.FC = () => {
             <div
               className={cn(
                 'px-4 py-2 rounded-xl border text-xs font-bold flex items-center gap-2',
-                remainingUserCredits > 0
+                isSuper || remainingUserCredits > 0
                   ? theme === 'futuristic'
                     ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300'
                     : 'bg-amber-600/20 border-amber-600/40 text-amber-200'
@@ -465,7 +473,9 @@ export const VisualizerMode: React.FC = () => {
             >
               <Zap size={14} />
               <span>
-                {PLAN_LIMITS[credits.plan].label}: {remainingUserCredits} / {credits.monthlyLimit} Credits
+                {isSuper
+                  ? 'Super Pass: Unlimited Free Access'
+                  : `${PLAN_LIMITS[credits.plan].label}: ${remainingUserCredits} / ${credits.monthlyLimit} Credits`}
               </span>
             </div>
           ) : (

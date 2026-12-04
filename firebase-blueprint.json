@@ -13,7 +13,8 @@
         "lastLogin": { "type": "string", "format": "date-time", "description": "When the user last logged in." },
         "role": { "type": "string", "enum": ["user", "admin"], "description": "User's role in the application." },
         "lastSyncApp": { "type": "string", "description": "Most recent StarVortexAI app node synced." },
-        "appsUsed": { "type": "array", "items": { "type": "string" }, "description": "List of apps the user has used in the ecosystem." }
+        "appsUsed": { "type": "array", "items": { "type": "string" }, "description": "List of apps the user has used in the ecosystem." },
+        "externalXpQueue": { "type": "array", "description": "Queue of cross-app XP events synced to the GrindOS Ecosystem XP Bridge." }
       },
       "required": ["uid", "createdAt", "role"]
     },

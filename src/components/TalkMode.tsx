@@ -32,6 +32,7 @@ import {
 import { db, doc, setDoc, increment } from '../firebase';
 import { buildStudyMarkdown, downloadStudyNotesMarkdown } from '../lib/exportStudyCard';
 import { GUEST_CHAT_LIMIT } from '../services/atlasService';
+import { grantGrindOSXp } from '../services/ecosystemService';
 import { RoundtablePanel } from './RoundtablePanel';
 
 const CATEGORIES: FigureCategory[] = ['Leader', 'Scientist', 'Thinker', 'Explorer', 'Artist', 'Warrior'];
@@ -372,6 +373,13 @@ export const TalkMode: React.FC = () => {
           setGuestSessionChatCount((prev) => prev + 1);
         }
         trackForecastSuccess();
+        if (isSignedIn) {
+          grantGrindOSXp({
+            category: 'knowledge',
+            baseXp: 20,
+            label: `Comm-Link Forecast: ${figure.name}`,
+          }).catch(() => {});
+        }
       } catch (err) {
         const errorMessage =
           err instanceof ChatApiError || err instanceof Error
