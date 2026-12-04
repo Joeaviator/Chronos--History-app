@@ -29,7 +29,8 @@ import {
   arrayUnion,
   serverTimestamp,
   orderBy,
-  limit
+  limit,
+  runTransaction
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
@@ -141,6 +142,7 @@ export {
   serverTimestamp,
   orderBy,
   limit,
+  runTransaction,
   firebaseConfig
 };
 export type { User };

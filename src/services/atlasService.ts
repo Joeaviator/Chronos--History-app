@@ -20,10 +20,10 @@ import {
   saveLocalScene,
 } from '../lib/localSceneStore';
 
-export const PLAN_LIMITS: Record<CreditPlan, { label: string; monthlyLimit: number; priceLabel: string }> = {
-  free: { label: 'Free Explorer', monthlyLimit: 5, priceLabel: '$0/mo' },
-  plus: { label: 'Chronos Plus', monthlyLimit: 100, priceLabel: '$3/mo' },
-  classroom: { label: 'Classroom Pass', monthlyLimit: 500, priceLabel: '$12/mo' },
+export const PLAN_LIMITS: Record<CreditPlan, { label: string; monthlyLimit: number; priceLabel: string; starCost: number }> = {
+  free: { label: 'Free Explorer', monthlyLimit: 5, priceLabel: '0 Stars', starCost: 0 },
+  plus: { label: 'Chronos Plus', monthlyLimit: 100, priceLabel: '120 Stars', starCost: 120 },
+  classroom: { label: 'Classroom Pass', monthlyLimit: 500, priceLabel: '300 Stars', starCost: 300 },
 };
 
 const GUEST_USAGE_KEY = 'chronos_guest_usage_v1';

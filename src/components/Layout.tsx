@@ -1,8 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { Theme, AppMode, CreditPlan, UserCreditsState } from '../types';
+import { Theme, AppMode, CreditPlan, UserCreditsState, StarWalletState } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
 import { OptimizedImage } from './OptimizedImage';
-import { Sparkles, Scroll, Clock, MessageSquare, Home, LogIn, LogOut, Target, Eye, ArrowUp, ArrowDown, ExternalLink, GitBranch, Crown, Zap } from 'lucide-react';
+import { Sparkles, Scroll, Clock, MessageSquare, Home, LogIn, LogOut, Target, Eye, ArrowUp, ArrowDown, ExternalLink, GitBranch, Crown, Zap, Star, ShoppingBag } from 'lucide-react';
 import { cn } from '../lib/utils';
 import {
   auth,
@@ -32,6 +32,10 @@ import {
   isTesterAccount,
   setTesterPlan,
 } from '../services/atlasService';
+import {
+  DEFAULT_STAR_WALLET,
+  subscribeStarWallet,
+} from '../services/starShopService';
 import { preloadImages } from '../lib/preloader';
 import { HISTORICAL_FIGURES, ERAS } from '../constants';
 import { TemporalBackdrop } from './TemporalBackdrop';
@@ -51,6 +55,7 @@ interface AppContextType {
   user: User | null;
   resolvedEmail: string | null;
   credits: UserCreditsState | null;
+  starWallet: StarWalletState;
   activePlan: CreditPlan;
   hasProAccess: boolean;
   isTester: boolean;
@@ -125,6 +130,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [preferredEra, setPreferredEra] = useState<string | null>(null);
   const [resolvedEmail, setResolvedEmail] = useState<string | null>(null);
   const [credits, setCredits] = useState<UserCreditsState | null>(null);
+  const [starWallet, setStarWallet] = useState<StarWalletState>(DEFAULT_STAR_WALLET);
   const [isSwitchingPlan, setIsSwitchingPlan] = useState(false);
   const syncedUidRef = React.useRef<string | null>(null);
 
@@ -310,6 +316,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
+  // Subscribe in real-time to the user's shared StarVortexAI Stars wallet at /users/{uid}
+  useEffect(() => {
+    if (!user?.uid) {
+      setStarWallet(DEFAULT_STAR_WALLET);
+      return;
+    }
+    const unsub = subscribeStarWallet(user.uid, setStarWallet);
+    return () => unsub();
+  }, [user?.uid]);
+
   const setMode = (nextMode: AppMode) => {
     setIsLandingView(false);
     setModeState(nextMode);
@@ -413,7 +429,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   return (
     <AppContext.Provider value={{ 
-      theme, setTheme, mode, setMode, user, resolvedEmail, credits, activePlan, hasProAccess, isTester, isSuper, isSwitchingPlan, switchTesterPlan, refreshCredits, loading, isLoggingIn, isHandlingCallback, login, logout, authError, setAuthError,
+      theme, setTheme, mode, setMode, user, resolvedEmail, credits, starWallet, activePlan, hasProAccess, isTester, isSuper, isSwitchingPlan, switchTesterPlan, refreshCredits, loading, isLoggingIn, isHandlingCallback, login, logout, authError, setAuthError,
       guestMode, showLanding, enterGuestMode, exitGuestMode, preferredEra, setPreferredEra,
       timelineState: {
         activeEraId,
@@ -547,6 +563,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     user,
     activePlan,
     credits,
+    starWallet,
     hasProAccess,
     isTester,
     isSuper,
@@ -652,6 +669,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           <NavButton icon={<Target size={18} />} active={mode === 'mission'} onClick={() => setMode('mission')} label="Missions" theme={theme} />
           <NavButton icon={<MessageSquare size={18} />} active={mode === 'talk'} onClick={() => setMode('talk')} label="Comms" theme={theme} />
           <NavButton icon={<GitBranch size={18} />} active={mode === 'whatif'} onClick={() => setMode('whatif')} label="What-If" theme={theme} proTag />
+          <NavButton icon={<ShoppingBag size={18} />} active={mode === 'shop'} onClick={() => setMode('shop')} label="Stars" theme={theme} />
           
           <div className="w-px h-6 bg-white/10 mx-1" />
           
@@ -700,7 +718,20 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           <div className="w-px h-6 bg-white/10 mx-1" />
 
           {user ? (
-            <div className="flex items-center gap-3 pr-2">
+            <div className="flex items-center gap-2 pr-2">
+              <button
+                onClick={() => setMode('shop')}
+                title="Open Chronos Star Shop"
+                className={cn(
+                  'px-2.5 py-1.5 rounded-xl border text-[11px] font-black flex items-center gap-1.5 transition-all',
+                  mode === 'shop'
+                    ? 'bg-amber-400 text-black border-amber-300'
+                    : 'bg-amber-400/15 border-amber-400/35 text-amber-300 hover:bg-amber-400/25'
+                )}
+              >
+                <Star size={13} className="fill-current" />
+                <span className="tabular-nums">{starWallet.stars.toLocaleString()}</span>
+              </button>
               <OptimizedImage 
                 src={user.photoURL || `https://image.pollinations.ai/prompt/Avatar%20of%20a%20mysterious%20human%20explorer%2C%20minimalist%2C%20stylized%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?seed=${user.uid}&width=100&height=100&model=flux`} 
                 alt="User" 
@@ -772,6 +803,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 <SidebarButton icon={<Target size={22} />} active={mode === 'mission'} onClick={() => setMode('mission')} label="Missions" expanded={isSidebarExpanded} />
                 <SidebarButton icon={<MessageSquare size={22} />} active={mode === 'talk'} onClick={() => setMode('talk')} label="Comm-Link" expanded={isSidebarExpanded} />
                 <SidebarButton icon={<GitBranch size={22} />} active={mode === 'whatif'} onClick={() => setMode('whatif')} label="What-If" expanded={isSidebarExpanded} />
+                <SidebarButton icon={<ShoppingBag size={22} />} active={mode === 'shop'} onClick={() => setMode('shop')} label="Star Shop" expanded={isSidebarExpanded} />
               </nav>
             </motion.aside>
           ) : null}

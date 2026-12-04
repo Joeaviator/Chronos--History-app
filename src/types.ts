@@ -1,6 +1,6 @@
 export type Theme = 'futuristic' | 'ancient';
 
-export type AppMode = 'home' | 'history' | 'talk' | 'museum' | 'mythology' | 'mission' | 'visualizer' | 'whatif';
+export type AppMode = 'home' | 'history' | 'talk' | 'museum' | 'mythology' | 'mission' | 'visualizer' | 'whatif' | 'shop';
 
 export type TimelinePeriod = 
   | 'Stone Age'
@@ -222,3 +222,33 @@ export interface WhatIfScenario {
   nextWhatIfPrompts: string[];
 }
 
+export interface ShopPurchaseRecord {
+  id: string;
+  itemId: string;
+  title: string;
+  starsSpent: number;
+  purchasedAt: number;
+}
+
+export interface StarWalletState {
+  stars: number;
+  bonusCredits: number;
+  xpBoostCharges: number;
+  purchases: ShopPurchaseRecord[];
+}
+
+export type StarShopItemKind = 'plan' | 'credits' | 'xp_boost';
+
+export interface StarShopItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  starCost: number;
+  kind: StarShopItemKind;
+  targetPlan?: CreditPlan;
+  creditAmount?: number;
+  boostCharges?: number;
+  badge?: string;
+  features: string[];
+}

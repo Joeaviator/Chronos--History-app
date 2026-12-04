@@ -70,30 +70,57 @@ service cloud.firestore {
     // ===============================================================
 
     match /users/{userId} {
+      function starBalance(data) {
+        return ('stars' in data && data.stars is number) ? data.stars :
+               (('Stars' in data && data.Stars is number) ? data.Stars : 0);
+      }
+
+      function spentStars(afterData, beforeData) {
+        return starBalance(afterData) < starBalance(beforeData) && starBalance(afterData) >= 0;
+      }
+
       function isValidUser(data) {
         return data.uid == userId &&
                data.email is string &&
                data.email.size() <= 320 &&
-               data.role in ['user', 'admin'] &&
-               (data.createdAt is timestamp || data.createdAt == request.time) &&
+               (!('role' in data) || data.role in ['user', 'admin']) &&
+               (!('createdAt' in data) || data.createdAt is timestamp || data.createdAt == request.time) &&
                (!('displayName' in data) || data.displayName == null || (data.displayName is string && data.displayName.size() <= 200)) &&
                (!('photoURL' in data) || data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 1000)) &&
                (!('lastLogin' in data) || (data.lastLogin is timestamp || data.lastLogin == request.time)) &&
                (!('lastSyncApp' in data) || (data.lastSyncApp is string && data.lastSyncApp.size() <= 100)) &&
                (!('appsUsed' in data) || (data.appsUsed is list && data.appsUsed.size() <= 50)) &&
-               (!('externalXpQueue' in data) || (data.externalXpQueue is list && data.externalXpQueue.size() <= 500));
+               (!('externalXpQueue' in data) || (data.externalXpQueue is list && data.externalXpQueue.size() <= 500)) &&
+               (!('stars' in data) || (data.stars is number && data.stars >= 0)) &&
+               (!('Stars' in data) || (data.Stars is number && data.Stars >= 0)) &&
+               (!('chronosBonusCredits' in data) || (data.chronosBonusCredits is number && data.chronosBonusCredits >= 0 && data.chronosBonusCredits <= 10000)) &&
+               (!('chronosXpBoosts' in data) || (data.chronosXpBoosts is number && data.chronosXpBoosts >= 0 && data.chronosXpBoosts <= 500)) &&
+               (!('chronosPurchases' in data) || (data.chronosPurchases is list && data.chronosPurchases.size() <= 500));
       }
 
       allow read: if isOwner(userId) || isAdmin();
 
       allow create: if isVerified() && isOwner(userId) &&
                     isValidUser(incoming()) &&
-                    incoming().role == 'user';
+                    incoming().role == 'user' &&
+                    (!('stars' in incoming()) || incoming().stars == 0) &&
+                    (!('Stars' in incoming()) || incoming().Stars == 0) &&
+                    (!('chronosBonusCredits' in incoming()) || incoming().chronosBonusCredits == 0) &&
+                    (!('chronosXpBoosts' in incoming()) || incoming().chronosXpBoosts == 0);
 
       allow update: if isVerified() && isOwner(userId) &&
                     isValidUser(incoming()) &&
-                    incoming().role == existing().role &&
-                    incoming().createdAt == existing().createdAt;
+                    ((!('role' in existing()) && (!('role' in incoming()) || incoming().role == 'user')) || incoming().role == existing().role) &&
+                    (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
+                    starBalance(incoming()) <= starBalance(existing()) &&
+                    (
+                      (!('chronosBonusCredits' in incoming()) || incoming().chronosBonusCredits <= (('chronosBonusCredits' in existing()) ? existing().chronosBonusCredits : 0)) ||
+                      spentStars(incoming(), existing())
+                    ) &&
+                    (
+                      (!('chronosXpBoosts' in incoming()) || incoming().chronosXpBoosts <= (('chronosXpBoosts' in existing()) ? existing().chronosXpBoosts : 0)) ||
+                      spentStars(incoming(), existing())
+                    );
 
       allow update, delete: if isAdmin();
 
@@ -175,12 +202,24 @@ service cloud.firestore {
                  (data.updatedAt is timestamp || data.updatedAt == request.time);
         }
 
+        function requiredPlanStars(planName) {
+          return planName == 'plus' ? 120 : (planName == 'classroom' ? 300 : 0);
+        }
+
+        function isStarPurchase(targetPlan) {
+          return exists(/databases/$(database)/documents/users/$(userId)) &&
+                 starBalance(get(/databases/$(database)/documents/users/$(userId)).data) >= requiredPlanStars(targetPlan) &&
+                 starBalance(getAfter(/databases/$(database)/documents/users/$(userId)).data) <=
+                   starBalance(get(/databases/$(database)/documents/users/$(userId)).data) - requiredPlanStars(targetPlan) &&
+                 starBalance(getAfter(/databases/$(database)/documents/users/$(userId)).data) >= 0;
+        }
+
         allow read: if isOwner(userId) || isAdmin();
         allow create: if isValidCredits(incoming()) &&
                       incoming().updatedAt == request.time &&
                       (
                         isAdmin() ||
-                        (isOwner(userId) && (isTester() || (incoming().plan == 'free' && incoming().monthlyLimit == 5)))
+                        (isOwner(userId) && (isTester() || isStarPurchase(incoming().plan) || (incoming().plan == 'free' && incoming().monthlyLimit == 5)))
                       );
         allow update: if isValidCredits(incoming()) &&
                       incoming().updatedAt == request.time &&
@@ -190,6 +229,7 @@ service cloud.firestore {
                         (
                           isOwner(userId) && (
                             isTester() ||
+                            isStarPurchase(incoming().plan) ||
                             (
                               incoming().plan == existing().plan &&
                               incoming().monthlyLimit == existing().monthlyLimit &&

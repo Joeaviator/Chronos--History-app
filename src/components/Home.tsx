@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useApp } from './Layout';
 import { cn } from '../lib/utils';
-import { Clock, MessageSquare, Sparkles, Eye, Target, GitBranch } from 'lucide-react';
+import { Clock, MessageSquare, Sparkles, Eye, Target, GitBranch, Star } from 'lucide-react';
 
 const PARADOX_FACTS = [
   'TIME PARADOX: Cleopatra lived closer in time to the iPhone than to the building of the Great Pyramid!',
@@ -12,7 +12,7 @@ const PARADOX_FACTS = [
 ];
 
 export const Home: React.FC = () => {
-  const { theme, setMode } = useApp();
+  const { theme, setMode, starWallet, user } = useApp();
   const [eggFact, setEggFact] = useState<string | null>(null);
   const [pulseKey, setPulseKey] = useState(0);
 
@@ -254,6 +254,33 @@ export const Home: React.FC = () => {
             icon={<GitBranch size={28} />}
           />
         </div>
+
+        <motion.button
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.65 }}
+          whileHover={{ scale: 1.01 }}
+          whileTap={{ scale: 0.99 }}
+          onClick={() => setMode('shop')}
+          className={cn(
+            'mx-auto px-6 py-4 rounded-2xl border flex flex-wrap items-center justify-center gap-4 text-left transition-colors',
+            theme === 'futuristic'
+              ? 'bg-amber-500/10 border-amber-400/35 hover:bg-amber-500/20 text-amber-100'
+              : 'bg-amber-900/25 border-amber-600/40 hover:bg-amber-900/40 text-amber-100'
+          )}
+        >
+          <Star size={20} className="fill-amber-400 text-amber-400 shrink-0" />
+          <div className="text-sm">
+            <span className="font-black uppercase tracking-wider text-amber-300">
+              Chronos Star Shop
+            </span>
+            <span className="opacity-80 ml-2">
+              {user
+                ? `Spend your ${starWallet.stars.toLocaleString()} Stars on Pro Passes, Bonus Studio Renders & 2× XP Surges`
+                : 'Sign in with Passport to spend shared StarVortexAI Stars on boosts & Pro Passes'}
+            </span>
+          </div>
+        </motion.button>
       </div>
 
       <AnimatePresence>

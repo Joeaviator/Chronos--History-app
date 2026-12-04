@@ -210,19 +210,19 @@ export const WhatIfMode: React.FC = () => {
                 <p className="font-black text-sm uppercase tracking-wider">
                   {user
                     ? `Current Plan: ${PLAN_LIMITS[activePlan].label} (${PLAN_LIMITS[activePlan].priceLabel})`
-                    : 'Chronos Plus ($3/mo) or Classroom Pass ($12/mo) Feature'}
+                    : `Chronos Plus (${PLAN_LIMITS.plus.priceLabel}) or Classroom Pass (${PLAN_LIMITS.classroom.priceLabel}) Feature`}
                 </p>
                 <p className="text-xs opacity-80 leading-relaxed">
                   {isTester
                     ? 'Tester Pass detected! Switch to "Plus" or "Class" in the Tester Pass bar at the top-right to unlock and test What-If Simulator.'
                     : user
-                      ? 'Upgrade to Chronos Plus ($3/mo) or Classroom Pass ($12/mo) to unlock Alternate History Simulations and Multi-Figure Roundtables.'
-                      : 'Sign in with StarVortex Passport. Chronos Plus ($3/mo) and Classroom Pass ($12/mo) unlock the What-If Simulator.'}
+                      ? `Spend your shared StarVortexAI Stars in the Star Shop to unlock Chronos Plus (${PLAN_LIMITS.plus.priceLabel}) or Classroom Pass (${PLAN_LIMITS.classroom.priceLabel}).`
+                      : `Sign in with StarVortex Passport and spend shared StarVortexAI Stars (${PLAN_LIMITS.plus.priceLabel} / ${PLAN_LIMITS.classroom.priceLabel}) to unlock the What-If Simulator.`}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
               {!user ? (
                 <button
                   onClick={login}
@@ -235,12 +235,26 @@ export const WhatIfMode: React.FC = () => {
                   <span>Login with Passport</span>
                 </button>
               ) : (
-                <button
-                  onClick={() => setMode('visualizer')}
-                  className="px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-white/10 hover:bg-white/15"
-                >
-                  Explore Free Time Atlas
-                </button>
+                <>
+                  <button
+                    onClick={() => setMode('shop')}
+                    className={cn(
+                      'px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-colors',
+                      theme === 'futuristic'
+                        ? 'bg-cyan-500 text-black hover:bg-cyan-400'
+                        : 'bg-amber-600 text-white hover:bg-amber-500'
+                    )}
+                  >
+                    <Sparkles size={14} />
+                    <span>Open Star Shop</span>
+                  </button>
+                  <button
+                    onClick={() => setMode('visualizer')}
+                    className="px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-white/10 hover:bg-white/15"
+                  >
+                    Explore Free Time Atlas
+                  </button>
+                </>
               )}
             </div>
           </div>

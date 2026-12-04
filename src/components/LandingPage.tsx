@@ -28,9 +28,11 @@ export const LandingPage: React.FC = () => {
     CURATED_ATLAS_SCENES[1]?.hotspots[0]?.id || null
   );
 
-  const openRoute = (targetMode: 'home' | 'history' | 'visualizer' | 'mission' | 'talk') => {
+  const openRoute = (targetMode: 'home' | 'history' | 'visualizer' | 'mission' | 'talk' | 'shop') => {
     if (user) {
       setMode(targetMode);
+    } else if (targetMode === 'shop') {
+      login();
     } else {
       enterGuestMode(targetMode);
     }
@@ -453,16 +455,16 @@ export const LandingPage: React.FC = () => {
         <div className="max-w-5xl mx-auto">
           <div className="text-center mb-12">
             <h2 className="text-3xl md:text-5xl font-black tracking-tight mb-3">
-              Free to Explore. Studio Credits for Custom Worlds.
+              Free to Explore. Spend Stars for Custom Worlds.
             </h2>
             <p className="opacity-70 max-w-2xl mx-auto">
-              Every scene shared in the Time Atlas is free to inspect and export. Credits are only used when generating brand-new custom visualizations.
+              Every scene shared in the Time Atlas is free to inspect and export. Use your shared StarVortexAI Stars in the Star Shop to unlock passes, bonus renders, and XP boosts.
             </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <PlanCard
               name="Free Explorer"
-              price="$0/mo"
+              price="0 Stars"
               features={[
                 'Unlimited Shared Time Atlas browsing',
                 '5 custom Visualizer credits / month',
@@ -475,7 +477,7 @@ export const LandingPage: React.FC = () => {
             />
             <PlanCard
               name="Chronos Plus"
-              price="$3/mo"
+              price="120 Stars"
               highlighted
               features={[
                 '100 custom Studio renders / month',
@@ -483,21 +485,21 @@ export const LandingPage: React.FC = () => {
                 'What-If Alternate History Simulator',
                 'Cloud-synced Time-Journal & exports',
               ]}
-              cta="Sign In with Passport"
-              onClick={login}
+              cta={user ? 'Unlock in Star Shop' : 'Sign In with Passport'}
+              onClick={() => openRoute('shop')}
               theme={theme}
             />
             <PlanCard
               name="Classroom Pass"
-              price="$12/mo"
+              price="300 Stars"
               features={[
                 '500 Studio renders / month',
                 'Roundtable Debates & What-If Lab unlocked',
                 'Pre-cache scenes once for 30+ students',
                 'Assignment interview & poster exports',
               ]}
-              cta="Sign In with Passport"
-              onClick={login}
+              cta={user ? 'Unlock in Star Shop' : 'Sign In with Passport'}
+              onClick={() => openRoute('shop')}
               theme={theme}
             />
           </div>

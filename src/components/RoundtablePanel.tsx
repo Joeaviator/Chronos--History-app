@@ -70,7 +70,7 @@ function renderFormattedText(text: string): React.ReactNode {
 }
 
 export const RoundtablePanel: React.FC = () => {
-  const { theme, user, login, hasProAccess, activePlan, isTester } = useApp();
+  const { theme, user, login, hasProAccess, activePlan, isTester, setMode } = useApp();
 
   const [figureAId, setFigureAId] = useState<string>(HISTORICAL_FIGURES[0]?.id || 'cleopatra');
   const [figureBId, setFigureBId] = useState<string>(HISTORICAL_FIGURES[1]?.id || 'caesar');
@@ -268,17 +268,17 @@ export const RoundtablePanel: React.FC = () => {
               <p className="text-xs font-black uppercase tracking-wider">
                 {user
                   ? `Current Plan: ${PLAN_LIMITS[activePlan].label} (${PLAN_LIMITS[activePlan].priceLabel})`
-                  : 'Chronos Plus ($3/mo) or Classroom Pass ($12/mo) Required'}
+                  : `Chronos Plus (${PLAN_LIMITS.plus.priceLabel}) or Classroom Pass (${PLAN_LIMITS.classroom.priceLabel}) Required`}
               </p>
               <p className="text-xs opacity-80 leading-relaxed">
                 {isTester
                   ? 'Tester Pass detected! Click "Plus" or "Class" in the Tester Pass bar at the top-right to unlock Historical Roundtable.'
-                  : 'Upgrade to Chronos Plus ($3/mo) or Classroom Pass ($12/mo) to run 2-figure Historical Roundtables. 1-on-1 interviews stay free.'}
+                  : `Spend shared StarVortexAI Stars in the Star Shop to unlock Chronos Plus (${PLAN_LIMITS.plus.priceLabel}) or Classroom Pass (${PLAN_LIMITS.classroom.priceLabel}) for 2-figure Historical Roundtables. 1-on-1 interviews stay free.`}
               </p>
             </div>
           </div>
 
-          {!user && (
+          {!user ? (
             <button
               onClick={login}
               className={cn(
@@ -288,6 +288,19 @@ export const RoundtablePanel: React.FC = () => {
             >
               <LogIn size={14} />
               <span>Login with Passport</span>
+            </button>
+          ) : (
+            <button
+              onClick={() => setMode('shop')}
+              className={cn(
+                'px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 shrink-0 transition-colors',
+                theme === 'futuristic'
+                  ? 'bg-cyan-500 text-black hover:bg-cyan-400'
+                  : 'bg-amber-600 text-white hover:bg-amber-500'
+              )}
+            >
+              <Sparkles size={14} />
+              <span>Unlock in Star Shop</span>
             </button>
           )}
         </div>

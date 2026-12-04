@@ -1,16 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { BookOpen, Eye, Zap, CheckCircle2, ChevronRight, ChevronLeft, Trophy, Info, AlertCircle, RotateCcw, MessageSquare, LogIn } from 'lucide-react';
+import { BookOpen, Eye, Zap, CheckCircle2, ChevronRight, ChevronLeft, Trophy, Info, AlertCircle, RotateCcw, MessageSquare, LogIn, Star } from 'lucide-react';
 import { Mission, UserProgress } from '../types';
 import { MISSIONS } from '../constants/missions';
 import { HISTORICAL_FIGURES } from '../constants';
 import { readLocalProgress, grantGrindOSXp } from '../services/ecosystemService';
+import { consumeXpBoostCharge } from '../services/starShopService';
 import { useApp } from './Layout';
 import { cn } from '../lib/utils';
 import { db, doc, setDoc, increment, arrayUnion, onSnapshot, handleFirestoreError, OperationType } from '../firebase';
 
 export const MissionMode: React.FC = () => {
-  const { theme, user, setMode, setPreferredEra, login } = useApp();
+  const { theme, user, resolvedEmail, starWallet, setMode, setPreferredEra, login } = useApp();
   const [selectedMission, setSelectedMission] = useState<Mission | null>(null);
   const [currentStepId, setCurrentStepId] = useState<string | null>(null);
   const [userProgress, setUserProgress] = useState<UserProgress | null>(null);
@@ -159,7 +160,11 @@ export const MissionMode: React.FC = () => {
     const newAccuracy = completedCount > 0
       ? (prevAccuracy * completedCount + missionScore) / (completedCount + 1)
       : missionScore;
-    const earnedXp = missionXp + currentMission.reward.xp;
+    const baseEarnedXp = missionXp + currentMission.reward.xp;
+    const usedBoost = user
+      ? await consumeXpBoostCharge(user.uid, resolvedEmail || user.email)
+      : false;
+    const earnedXp = usedBoost ? baseEarnedXp * 2 : baseEarnedXp;
 
     if (user) {
       const progressRef = doc(db, 'users', user.uid, 'progress', 'data');
@@ -173,7 +178,7 @@ export const MissionMode: React.FC = () => {
       grantGrindOSXp({
         category: 'knowledge',
         baseXp: earnedXp,
-        label: `Completed Mission: ${currentMission.title}`,
+        label: `Completed Mission: ${currentMission.title}${usedBoost ? ' (2× Surge)' : ''}`,
       }).catch(() => {});
     } else {
       const existing = readLocalProgress() || {};
@@ -222,8 +227,24 @@ export const MissionMode: React.FC = () => {
                 )}>
                   MISSION COMMAND
                 </h2>
-                <div className="flex items-center gap-3">
-                  {!user && (
+                <div className="flex flex-wrap items-center gap-3">
+                  {user && starWallet.xpBoostCharges > 0 ? (
+                    <div
+                      className="px-3.5 py-2 rounded-xl border border-amber-400/50 bg-amber-500/15 text-amber-300 text-xs font-black uppercase tracking-wider flex items-center gap-1.5"
+                      title="Your next mission completion will award 2× XP and 2× GrindOS Bridge XP"
+                    >
+                      <Star size={14} className="fill-amber-400 text-amber-400" />
+                      <span>2× XP Surge ({starWallet.xpBoostCharges})</span>
+                    </div>
+                  ) : user ? (
+                    <button
+                      onClick={() => setMode('shop')}
+                      className="px-3.5 py-2 rounded-xl border border-amber-400/35 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-colors"
+                    >
+                      <Star size={14} className="fill-current" />
+                      <span>XP Boosts</span>
+                    </button>
+                  ) : (
                     <button
                       onClick={login}
                       className={cn(

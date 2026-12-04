@@ -12,6 +12,7 @@ export const MODE_TO_ROUTE: Record<AppMode, string> = {
   museum: '/museum',
   mythology: '/mythology',
   whatif: '/what-if',
+  shop: '/shop',
 };
 
 export const MODE_TITLES: Record<AppMode, string> = {
@@ -23,6 +24,7 @@ export const MODE_TITLES: Record<AppMode, string> = {
   museum: 'Museum — Chronos',
   mythology: 'Mythology — Chronos',
   whatif: 'What-If Simulator — Chronos',
+  shop: 'Star Shop — Chronos',
 };
 
 const ROUTE_ALIASES: Record<string, AppMode> = {
@@ -43,6 +45,9 @@ const ROUTE_ALIASES: Record<string, AppMode> = {
   '/what-if': 'whatif',
   '/whatif': 'whatif',
   '/simulator': 'whatif',
+  '/shop': 'shop',
+  '/store': 'shop',
+  '/stars': 'shop',
 };
 
 export function normalizePathname(pathname: string): string {

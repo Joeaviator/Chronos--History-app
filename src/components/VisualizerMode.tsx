@@ -22,6 +22,7 @@ import {
   LogIn,
   Check,
   ShieldCheck,
+  Star,
 } from 'lucide-react';
 import { useApp } from './Layout';
 import { cn } from '../lib/utils';
@@ -42,6 +43,7 @@ import {
   removeSceneFromJournal,
   saveSceneToJournal,
 } from '../services/atlasService';
+import { consumeBonusStudioCredit } from '../services/starShopService';
 import { grantGrindOSXp } from '../services/ecosystemService';
 import { VisualizerScene } from '../types';
 
@@ -118,7 +120,7 @@ function mapEraTitleToVisualizerId(eraTitle: string | null): string | null {
 type VisualizerTab = 'atlas' | 'studio' | 'journal';
 
 export const VisualizerMode: React.FC = () => {
-  const { theme, user, resolvedEmail, credits, isSuper, refreshCredits, login, preferredEra, setPreferredEra } = useApp();
+  const { theme, user, resolvedEmail, credits, starWallet, isSuper, refreshCredits, login, setMode, preferredEra, setPreferredEra } = useApp();
 
   const [activeTab, setActiveTab] = useState<VisualizerTab>(preferredEra ? 'studio' : 'atlas');
   const [selectedEra, setSelectedEra] = useState(
@@ -191,9 +193,10 @@ export const VisualizerMode: React.FC = () => {
   }, [user, refreshJournal, refreshCredits]);
 
   const creditCost = quality === 'medium' ? 2 : 1;
-  const remainingUserCredits = credits
+  const monthlyRemaining = credits
     ? Math.max(0, credits.monthlyLimit - credits.creditsUsed)
     : 0;
+  const remainingUserCredits = monthlyRemaining + starWallet.bonusCredits;
   const remainingGuestCredits = Math.max(0, GUEST_VISUALIZER_LIMIT - guestUsage.visualizerCount);
   const quotaExceeded = isSuper
     ? false
@@ -276,7 +279,7 @@ export const VisualizerMode: React.FC = () => {
     if (quotaExceeded) {
       setErrorMsg(
         user
-          ? `Monthly studio credit limit reached (${credits?.creditsUsed}/${credits?.monthlyLimit}). Explore the Shared Time Atlas for free or switch to Standard quality.`
+          ? `Studio credit limit reached (${credits?.creditsUsed}/${credits?.monthlyLimit} monthly, ${starWallet.bonusCredits} bonus). Spend Stars in the Star Shop for +25 bonus renders or explore the Shared Time Atlas free.`
           : 'Free guest studio preview limit reached (2/2). Sign in with StarVortex Passport for monthly credits, or explore the Shared Time Atlas free.'
       );
       return;
@@ -387,7 +390,20 @@ export const VisualizerMode: React.FC = () => {
       await refreshJournal();
 
       if (user) {
-        await recordCreditUsage(user.uid, creditCost, resolvedEmail || user.email);
+        if (!isSuper) {
+          if (monthlyRemaining >= creditCost) {
+            await recordCreditUsage(user.uid, creditCost, resolvedEmail || user.email);
+          } else {
+            if (monthlyRemaining > 0) {
+              await recordCreditUsage(user.uid, monthlyRemaining, resolvedEmail || user.email);
+            }
+            await consumeBonusStudioCredit(
+              user.uid,
+              resolvedEmail || user.email,
+              creditCost - monthlyRemaining
+            );
+          }
+        }
         await refreshCredits();
         grantGrindOSXp({
           category: 'creation',
@@ -461,22 +477,38 @@ export const VisualizerMode: React.FC = () => {
           </div>
 
           {user && credits ? (
-            <div
-              className={cn(
-                'px-4 py-2 rounded-xl border text-xs font-bold flex items-center gap-2',
-                isSuper || remainingUserCredits > 0
-                  ? theme === 'futuristic'
-                    ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300'
-                    : 'bg-amber-600/20 border-amber-600/40 text-amber-200'
-                  : 'bg-red-500/15 border-red-500/40 text-red-300'
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className={cn(
+                  'px-4 py-2 rounded-xl border text-xs font-bold flex items-center gap-2',
+                  isSuper || remainingUserCredits > 0
+                    ? theme === 'futuristic'
+                      ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300'
+                      : 'bg-amber-600/20 border-amber-600/40 text-amber-200'
+                    : 'bg-red-500/15 border-red-500/40 text-red-300'
+                )}
+              >
+                <Zap size={14} />
+                <span>
+                  {isSuper
+                    ? 'Super Pass: Unlimited Free Access'
+                    : `${PLAN_LIMITS[credits.plan].label}: ${monthlyRemaining} / ${credits.monthlyLimit}${starWallet.bonusCredits > 0 ? ` (+${starWallet.bonusCredits} Bonus)` : ''} Credits`}
+                </span>
+              </div>
+              {!isSuper && (
+                <button
+                  onClick={() => setMode('shop')}
+                  className={cn(
+                    'px-3 py-2 rounded-xl border text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-colors',
+                    theme === 'futuristic'
+                      ? 'bg-amber-500/15 border-amber-400/40 text-amber-300 hover:bg-amber-500/25'
+                      : 'bg-amber-600/20 border-amber-500/40 text-amber-200 hover:bg-amber-600/35'
+                  )}
+                >
+                  <Star size={13} className="fill-current" />
+                  <span>Boosts</span>
+                </button>
               )}
-            >
-              <Zap size={14} />
-              <span>
-                {isSuper
-                  ? 'Super Pass: Unlimited Free Access'
-                  : `${PLAN_LIMITS[credits.plan].label}: ${remainingUserCredits} / ${credits.monthlyLimit} Credits`}
-              </span>
             </div>
           ) : (
             <div className="flex items-center gap-2">
@@ -584,14 +616,22 @@ export const VisualizerMode: React.FC = () => {
         <div className="p-4 rounded-xl border border-red-500/40 bg-red-950/60 text-red-200 text-sm flex flex-wrap items-center justify-between gap-4">
           <span>{errorMsg}</span>
           <div className="flex items-center gap-2">
-            {!user && (
+            {!user ? (
               <button
                 onClick={login}
                 className="px-3 py-1.5 rounded-lg bg-cyan-500 text-black text-xs font-black uppercase tracking-wider"
               >
                 Sign In with Passport
               </button>
-            )}
+            ) : quotaExceeded ? (
+              <button
+                onClick={() => setMode('shop')}
+                className="px-3 py-1.5 rounded-lg bg-amber-400 text-black text-xs font-black uppercase tracking-wider flex items-center gap-1"
+              >
+                <Star size={12} className="fill-current" />
+                <span>Spend Stars for Boost</span>
+              </button>
+            ) : null}
             <button
               onClick={() => setErrorMsg(null)}
               className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-xs font-bold uppercase tracking-wider"

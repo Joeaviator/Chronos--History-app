@@ -14,7 +14,11 @@
         "role": { "type": "string", "enum": ["user", "admin"], "description": "User's role in the application." },
         "lastSyncApp": { "type": "string", "description": "Most recent StarVortexAI app node synced." },
         "appsUsed": { "type": "array", "items": { "type": "string" }, "description": "List of apps the user has used in the ecosystem." },
-        "externalXpQueue": { "type": "array", "description": "Queue of cross-app XP events synced to the GrindOS Ecosystem XP Bridge." }
+        "externalXpQueue": { "type": "array", "description": "Queue of cross-app XP events synced to the GrindOS Ecosystem XP Bridge." },
+        "stars": { "type": "number", "description": "Shared StarVortexAI Stars currency balance." },
+        "chronosBonusCredits": { "type": "number", "description": "Bonus custom Visualizer renders unlocked with Stars." },
+        "chronosXpBoosts": { "type": "number", "description": "Remaining 2x Mission XP boost charges unlocked with Stars." },
+        "chronosPurchases": { "type": "array", "description": "History of Chronos passes and boosts unlocked with Stars." }
       },
       "required": ["uid", "createdAt", "role"]
     },
