@@ -19,6 +19,7 @@ import {
   loadLocalScenes,
   saveLocalScene,
 } from '../lib/localSceneStore';
+import romanColosseumArenaImg from '../assets/images/roman_colosseum_arena_1796372821142.jpg';
 
 export const PLAN_LIMITS: Record<CreditPlan, { label: string; monthlyLimit: number; priceLabel: string; starCost: number }> = {
   free: { label: 'Free Explorer', monthlyLimit: 5, priceLabel: '0 Stars', starCost: 0 },
@@ -90,8 +91,7 @@ export const CURATED_ATLAS_SCENES: VisualizerScene[] = [
       'Sunlight filters past linen awnings onto travertine arches while citizens, senators, and vendors gather beneath the shadow of Rome’s monumental amphitheater.',
     context:
       'Public spectacles in the Flavian Amphitheater were free to Roman citizens and acted as political theater tying the Emperor’s generosity to daily urban life.',
-    imageUrl:
-      'https://image.pollinations.ai/prompt/Cinematic%20wide%20view%20of%20the%20Roman%20Colosseum%20linen%20velarium%20awnings%20Roman%20citizens%20in%20togas%20travertine%20arches%208k?width=1280&height=720&model=flux',
+    imageUrl: romanColosseumArenaImg,
     imagePrompt:
       'Classical Rome Flavian Amphitheater exterior with velarium awning masts, citizens in togas and tunics, travertine stone arches, warm Mediterranean sunlight.',
     provider: 'curated',

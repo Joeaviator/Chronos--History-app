@@ -25,7 +25,7 @@ export const MODE_TITLES: Record<AppMode, string> = {
   museum: 'Museum — Chronos',
   mythology: 'Mythology — Chronos',
   whatif: 'What-If Simulator — Chronos',
-  scholar: 'Scholar Studio PRO — Chronos',
+  scholar: 'ChronoLab 3D Studio PRO — Chronos',
   shop: 'Star Shop — Chronos',
 };
 

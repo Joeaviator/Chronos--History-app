@@ -255,8 +255,8 @@ export const Home: React.FC = () => {
           />
           <ModeCard
             index={5}
-            title="Scholar Studio"
-            desc="Generate AI flashcards, self-grading quizzes, essay prompts & primary source fact-checks (Pro)."
+            title="ChronoLab 3D & Study"
+            desc="Explore interactive 3D Colosseum & Giza cutaways, command Roman battle formations, plus AI study decks (Pro)."
             onClick={() => setMode('scholar')}
             icon={<GraduationCap size={28} />}
           />

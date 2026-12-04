@@ -673,7 +673,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           <NavButton icon={<Target size={18} />} active={mode === 'mission'} onClick={() => setMode('mission')} label="Missions" theme={theme} />
           <NavButton icon={<MessageSquare size={18} />} active={mode === 'talk'} onClick={() => setMode('talk')} label="Comms" theme={theme} />
           <NavButton icon={<GitBranch size={18} />} active={mode === 'whatif'} onClick={() => setMode('whatif')} label="What-If" theme={theme} proTag />
-          <NavButton icon={<GraduationCap size={18} />} active={mode === 'scholar'} onClick={() => setMode('scholar')} label="Scholar" theme={theme} proTag />
+          <NavButton icon={<GraduationCap size={18} />} active={mode === 'scholar'} onClick={() => setMode('scholar')} label="3D Lab" theme={theme} proTag />
           <NavButton icon={<ShoppingBag size={18} />} active={mode === 'shop'} onClick={() => setMode('shop')} label="Stars" theme={theme} />
           
           <div className="w-px h-6 bg-white/10 mx-1" />
@@ -808,7 +808,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 <SidebarButton icon={<Target size={22} />} active={mode === 'mission'} onClick={() => setMode('mission')} label="Missions" expanded={isSidebarExpanded} />
                 <SidebarButton icon={<MessageSquare size={22} />} active={mode === 'talk'} onClick={() => setMode('talk')} label="Comm-Link" expanded={isSidebarExpanded} />
                 <SidebarButton icon={<GitBranch size={22} />} active={mode === 'whatif'} onClick={() => setMode('whatif')} label="What-If" expanded={isSidebarExpanded} />
-                <SidebarButton icon={<GraduationCap size={22} />} active={mode === 'scholar'} onClick={() => setMode('scholar')} label="Scholar Lab" expanded={isSidebarExpanded} />
+                <SidebarButton icon={<GraduationCap size={22} />} active={mode === 'scholar'} onClick={() => setMode('scholar')} label="ChronoLab 3D" expanded={isSidebarExpanded} />
                 <SidebarButton icon={<ShoppingBag size={22} />} active={mode === 'shop'} onClick={() => setMode('shop')} label="Star Shop" expanded={isSidebarExpanded} />
               </nav>
             </motion.aside>

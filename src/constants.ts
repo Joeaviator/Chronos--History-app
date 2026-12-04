@@ -3,6 +3,9 @@ import harrietPortrait from './assets/images/harriet_tubman_portrait_17962349138
 import mosesPortrait from './assets/images/moses_portrait_1796359033121.jpg';
 import solomonPortrait from './assets/images/king_solomon_portrait_1796359033356.jpg';
 import estherPortrait from './assets/images/queen_esther_portrait_1796359032656.jpg';
+import romanColosseumArenaImg from './assets/images/roman_colosseum_arena_1796372821142.jpg';
+import romanVillaAtriumImg from './assets/images/roman_villa_atrium_1796372819752.jpg';
+import romanTriumphVictoryImg from './assets/images/roman_triumph_victory_1796372821309.jpg';
 
 export const ERAS: Era[] = [
   {
@@ -154,13 +157,13 @@ export const ERAS: Era[] = [
     title: 'Classical Era',
     yearRange: 'c. 500 BCE - 500 CE',
     description: 'The golden age of Greece and Rome, shaping Western philosophy, art, and law.',
-    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20the%20Parthenon%20in%20Athens%2C%20Classical%20Greece%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux',
-    heroImage: 'https://image.pollinations.ai/prompt/Cinematic%20wide%20view%20of%20the%20Roman%20Colosseum%2C%20sunset%2C%20grandeur%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1920&height=1080&model=flux',
+    imageUrl: romanColosseumArenaImg,
+    heroImage: romanColosseumArenaImg,
     iconName: 'Columns',
     gallery: [
-      { url: 'https://image.pollinations.ai/prompt/The%20Parthenon%20temple%20on%20the%20Acropolis%2C%20blue%20sky%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'The Parthenon in Athens' },
-      { url: 'https://image.pollinations.ai/prompt/Interior%20of%20the%20Roman%20Colosseum%2C%20arena%20floor%2C%20arches%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'The Roman Colosseum' },
-      { url: 'https://image.pollinations.ai/prompt/A%20perfectly%20sculpted%20Classical%20Greek%20marble%20statue%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=800&height=600&model=flux', caption: 'Classical Greek Sculpture' }
+      { url: romanColosseumArenaImg, caption: 'The Roman Colosseum & Velarium' },
+      { url: romanVillaAtriumImg, caption: 'Ancient Roman Domus Atrium' },
+      { url: romanTriumphVictoryImg, caption: 'Triumphal Arch of Classical Rome' }
     ],
     facts: {
       dailyLife: [
@@ -534,7 +537,7 @@ export const ARTIFACTS: Artifact[] = [
     period: 'Ancient Rome',
     description: 'A helmet worn by high-ranking Roman soldiers.',
     story: 'The red crest on top was not just for style—it helped soldiers find their leaders in the heat of battle!',
-    imageUrl: 'https://image.pollinations.ai/prompt/A%20Roman%20Centurion%20helmet%20with%20a%20bright%20red%20plume%2C%20shiny%20bronze%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=400&height=300&model=flux'
+    imageUrl: '/assets/aistudio/Weathered_Roman_Imperial_Helmet_c79779ad.png'
   }
 ];
 
@@ -835,7 +838,7 @@ export const HISTORY_EVENTS: HistoryEvent[] = [
     period: 'Classical Era',
     year: '80 CE',
     description: 'The largest amphitheatre ever built, hosting gladiatorial contests.',
-    imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20the%20Roman%20Colosseum%2C%20grand%20arches%2C%20ancient%20Rome%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
+    imageUrl: romanColosseumArenaImg,
     didYouKnow: [
       'The Colosseum could hold between 50,000 and 80,000 spectators.',
       'It had a massive retractable awning called the velarium to provide shade.',

@@ -28,10 +28,10 @@ export const STAR_SHOP_CATALOG: StarShopItem[] = [
     targetPlan: 'plus',
     badge: 'POPULAR',
     features: [
-      'Scholar Studio PRO: AI Flashcards, Quizzes & Essay Forge',
-      'Primary Source & Fact-Check Analyzer',
+      'ChronoLab 3D Explorer (Colosseum, Aqueduct & Giza Cutaways)',
+      'Playable Roman Siege & Testudo Formation Sandbox',
       'Historical Roundtable & Voice Read-Aloud Narration',
-      'What-If Alternate History Lab + 100 Studio renders/mo',
+      'What-If Simulator, AI Study Decks & 100 Studio renders/mo',
     ],
   },
   {
@@ -45,7 +45,7 @@ export const STAR_SHOP_CATALOG: StarShopItem[] = [
     targetPlan: 'classroom',
     badge: 'BEST VALUE',
     features: [
-      'Everything in Chronos Plus unlocked (Scholar, Roundtable, What-If, Voice)',
+      'Everything in Chronos Plus (3D Monuments, Tactics Sim, Roundtable, Voice)',
       '500 custom Scene Studio renders per month',
       'Pre-cache Time Atlas scenes for whole classes',
       'Full debate, study-pack & primary-source export suite',

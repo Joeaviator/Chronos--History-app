@@ -20,6 +20,8 @@ import {
   BookOpen,
   Trophy,
   PenTool,
+  Cuboid,
+  Shield,
 } from 'lucide-react';
 import { useApp } from './Layout';
 import { cn } from '../lib/utils';
@@ -33,10 +35,12 @@ import {
   buildSourceAnalysisMarkdown,
   downloadSourceAnalysisMarkdown,
 } from '../lib/exportStudyCard';
+import { Colosseum3DViewer } from './interactive/Colosseum3DViewer';
+import { RomanTacticsSandbox } from './interactive/RomanTacticsSandbox';
 import { db, doc, setDoc, increment } from '../firebase';
 import { PrimarySourceAnalysis, ScholarStudyPack } from '../types';
 
-type ScholarTab = 'pack' | 'source';
+type ScholarTab = '3d' | 'tactics' | 'pack' | 'source';
 
 const DIFFICULTIES = ['Middle School', 'High School / AP', 'University Prep'] as const;
 
@@ -80,7 +84,7 @@ export const ScholarMode: React.FC = () => {
     setPreferredStudyContext,
   } = useApp();
 
-  const [tab, setTab] = useState<ScholarTab>('pack');
+  const [tab, setTab] = useState<ScholarTab>('3d');
 
   // Study Pack state
   const [topic, setTopic] = useState(QUICK_TOPICS[0].topic);
@@ -236,14 +240,14 @@ export const ScholarMode: React.FC = () => {
             <div>
               <div className="flex items-center gap-2.5">
                 <h2 className="text-2xl md:text-4xl font-black tracking-tight">
-                  Scholar Studio
+                  ChronoLab 3D &amp; Study Studio
                 </h2>
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/40 text-amber-300 text-[10px] font-black uppercase tracking-widest">
                   PRO
                 </span>
               </div>
               <p className="text-sm opacity-75 mt-1">
-                Turn any era, historical figure, or primary source into flashcards, graded practice quizzes, and DBQ essay outlines.
+                Explore interactive 3D architectural cutaways, command Roman siege formations in real time, and generate AI study decks.
               </p>
             </div>
           </div>
@@ -251,16 +255,16 @@ export const ScholarMode: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
             {[
               {
-                title: 'AI Flashcards & 5-Question Quiz',
-                desc: 'Interactive flip cards with memory hooks plus self-grading practice exams that award GrindOS XP.',
+                title: 'Interactive 3D Monument Explorer',
+                desc: 'Orbit, slice open, and inspect the 3D Roman Colosseum, Pont du Gard Aqueduct flow physics, and Giza Pyramid chambers.',
               },
               {
-                title: 'Primary Source & Fact-Checker',
-                desc: 'Paste quotes, speeches, or historical claims to uncover bias, historical context, and myth checks.',
+                title: 'Playable Roman Siege Sandbox',
+                desc: 'Command a live Roman cohort—switch Testudo, Shield Wall, & Wedge formations and throw Pilum volleys against Gallic waves.',
               },
               {
-                title: 'Essay Prompts & Interview Quizzes',
-                desc: 'Turn any Comm-Link interview or Timeline era into ready-to-export Markdown study guides.',
+                title: 'AI Decks & Primary Source Lab',
+                desc: 'Generate flashcards, graded quizzes, DBQ prompts, and primary-source bias checks from any topic or Comm-Link interview.',
               },
             ].map((item) => (
               <div
@@ -369,19 +373,47 @@ export const ScholarMode: React.FC = () => {
                   theme === 'ancient' ? 'font-serif text-amber-100' : 'text-white'
                 )}
               >
-                Scholar Studio
+                ChronoLab 3D &amp; Study Studio
               </h2>
               <span className="px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 text-[10px] font-black uppercase tracking-widest">
                 PRO
               </span>
             </div>
             <p className="text-xs md:text-sm opacity-70">
-              AI flashcards, graded practice quizzes, essay thesis builders, and primary source fact-checking.
+              Interactive 3D architectural cutaways, real-time Roman battle formation physics, study decks, and source analysis.
             </p>
           </div>
         </div>
 
-        <div className="inline-flex items-center gap-1.5 p-1.5 rounded-2xl border border-white/10 bg-black/50 self-start">
+        <div className="inline-flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl border border-white/10 bg-black/50 self-start">
+          <button
+            onClick={() => setTab('3d')}
+            className={cn(
+              'px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all whitespace-nowrap',
+              tab === '3d'
+                ? theme === 'futuristic'
+                  ? 'bg-cyan-500 text-black shadow'
+                  : 'bg-amber-600 text-white shadow'
+                : 'text-white/70 hover:text-white hover:bg-white/5'
+            )}
+          >
+            <Cuboid size={14} />
+            <span>3D Explorer</span>
+          </button>
+          <button
+            onClick={() => setTab('tactics')}
+            className={cn(
+              'px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all whitespace-nowrap',
+              tab === 'tactics'
+                ? theme === 'futuristic'
+                  ? 'bg-cyan-500 text-black shadow'
+                  : 'bg-amber-600 text-white shadow'
+                : 'text-white/70 hover:text-white hover:bg-white/5'
+            )}
+          >
+            <Shield size={14} />
+            <span>Roman Tactics Sim</span>
+          </button>
           <button
             onClick={() => setTab('pack')}
             className={cn(
@@ -394,7 +426,7 @@ export const ScholarMode: React.FC = () => {
             )}
           >
             <Layers size={14} />
-            <span>Quiz & Flashcards</span>
+            <span>Study Decks</span>
           </button>
           <button
             onClick={() => setTab('source')}
@@ -408,12 +440,16 @@ export const ScholarMode: React.FC = () => {
             )}
           >
             <FileSearch size={14} />
-            <span>Source & Fact-Check</span>
+            <span>Fact-Check</span>
           </button>
         </div>
       </div>
 
-      {tab === 'pack' ? (
+      {tab === '3d' ? (
+        <Colosseum3DViewer theme={theme} userId={user?.uid} />
+      ) : tab === 'tactics' ? (
+        <RomanTacticsSandbox theme={theme} userId={user?.uid} />
+      ) : tab === 'pack' ? (
         <div className="space-y-6">
           {/* Study Pack Generator Builder */}
           <div

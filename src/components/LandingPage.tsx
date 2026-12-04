@@ -481,9 +481,9 @@ export const LandingPage: React.FC = () => {
               highlighted
               features={[
                 '100 custom Studio renders / month',
-                'Scholar Studio PRO (Flashcards, Quizzes & Essays)',
-                'Primary Source Analyzer & Voice Read-Aloud',
-                'Roundtable Debates & What-If Simulator',
+                'Interactive 3D Monuments & Roman Tactics Sandbox',
+                'Roundtable Debates & Voice Read-Aloud Narration',
+                'What-If Simulator + AI Flashcard & Quiz Studio',
               ]}
               cta={user ? 'Unlock in Star Shop' : 'Sign In with Passport'}
               onClick={() => openRoute('shop')}
@@ -494,7 +494,7 @@ export const LandingPage: React.FC = () => {
               price="300 Stars"
               features={[
                 '500 Studio renders / month',
-                'Full Scholar Studio PRO & Source Fact-Checker',
+                'Full 3D ChronoLab, Tactics Sim & Source Analyzer',
                 'Roundtable Debates & What-If Lab unlocked',
                 'Assignment interview, quiz & poster exports',
               ]}

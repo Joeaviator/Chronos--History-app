@@ -1,4 +1,9 @@
 import { Mission } from '../types';
+import romanCastrumCampImg from '../assets/images/roman_castrum_camp_1796372818751.jpg';
+import romanCenturionCommandImg from '../assets/images/roman_centurion_command_1796372820407.jpg';
+import romanVillaAtriumImg from '../assets/images/roman_villa_atrium_1796372819752.jpg';
+import romanTestudoFormationImg from '../assets/images/roman_testudo_formation_1796372820460.jpg';
+import romanTriumphVictoryImg from '../assets/images/roman_triumph_victory_1796372821309.jpg';
 
 export const MISSIONS: Mission[] = [
   {
@@ -18,7 +23,7 @@ export const MISSIONS: Mission[] = [
         type: 'intro',
         title: 'Arrival at the Castrum',
         content: 'The year is 52 BCE. You stand at the gates of a Roman fortified camp (Castrum) in Gaul. The air is thick with the smell of woodsmoke and leather. General Julius Caesar is preparing for the Siege of Alesia. You are a new recruit, a "tiro". Before you can join the ranks, you must prove you know your gear, your role, and your commander\'s strategy.',
-        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20Roman%20fortified%20camp%20at%20dusk%2C%20tents%2C%20soldiers%2C%20smoke%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
+        imageUrl: romanCastrumCampImg,
         characterHint: {
           figureId: 'caesar',
           text: 'Welcome, tiro. Rome was not built in a day, and neither is a soldier. Pay attention to the details—they are the difference between a triumph and a tragedy.'
@@ -30,7 +35,7 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'Life in the Castrum',
         content: 'A Roman camp was a city on the move. Every night, the legionaries would dig a trench and build a wooden wall (palisade). \n\nInside, everything was orderly. You lived in a **Contubernium**—a tent shared with 7 other men. You ate, slept, and fought together. Your primary ration was grain, which you had to grind yourself into flour to make bread or porridge (puls).',
-        imageUrl: 'https://image.pollinations.ai/prompt/Interior%20of%20a%20Roman%20military%20tent%2C%208%20leather%20cots%2C%20orderly%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
+        imageUrl: '/assets/aistudio/Roman_Ridge_Tent_in_Sunlit_Field_2f641980.png',
         items: [
           {
             id: 'tent',
@@ -89,7 +94,7 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'Ranks and Discipline',
         content: 'The Legion is built on hierarchy. At the top is the **Legatus** (General). Below him are the **Tribunes**. But the backbone of the army is the **Centurion**, who leads a century of 80 men. \n\nDiscipline is enforced by the **Optio** (the Centurion\'s second-in-command) and the **Signifer** (the standard-bearer). To lose the standard is the greatest shame a legion can suffer.',
-        imageUrl: 'https://image.pollinations.ai/prompt/Roman%20Centurion%20holding%20a%20vine%20staff%2C%20commanding%20soldiers%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
+        imageUrl: romanCenturionCommandImg,
         xpValue: 100
       },
       {
@@ -113,7 +118,7 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'The Marching Pack',
         content: 'Romans were called "Caesar\'s Mules" because they carried everything on their backs. A full pack weighed over 30kg (66 lbs). \n\nIt included a furca (marching pole), loculus (satchel), tools for digging, and 15 days of rations. This allowed the Roman army to move faster and further than any enemy, as they didn\'t rely on slow supply wagons.',
-        imageUrl: 'https://image.pollinations.ai/prompt/Roman%20legionary%20carrying%20a%20heavy%20marching%20pack%20on%20a%20pole%2C%20dusty%20road%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
+        imageUrl: romanCenturionCommandImg,
         xpValue: 100
       },
       {
@@ -141,12 +146,12 @@ export const MISSIONS: Mission[] = [
           left: {
             title: 'The Contubernium',
             content: 'A leather tent shared by 8 men. Cramped, smoky, and smelling of leather and sweat. Cohesion was built here.',
-            imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20interior%20of%20a%20crowded%20Roman%20leather%20tent%2C%20soldiers%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=600&height=600&model=flux'
+            imageUrl: '/assets/aistudio/Roman_Ridge_Tent_in_Sunlit_Field_2f641980.png'
           },
           right: {
             title: 'The Roman Villa',
             content: 'A luxurious home with an atrium, peristyle garden, and underfloor heating (hypocaust). A sanctuary of peace.',
-            imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20sumptuous%20Roman%20villa%20atrium%20with%20pool%20and%20garden%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=600&height=600&model=flux'
+            imageUrl: romanVillaAtriumImg
           }
         },
         xpValue: 200
@@ -213,7 +218,7 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'The Iron Skin: Torso Protection',
         content: 'A legionary\'s armor was a masterpiece of modular design. The **Lorica Segmentata** is the most famous. It consists of iron strips fastened to internal leather straps. \n\nWhy segments? Because they allow the soldier to bend and twist while remaining protected. A solid breastplate would be too stiff for the long marches and chaotic close-quarters combat of the Roman infantry.',
-        imageUrl: 'https://image.pollinations.ai/prompt/Highly%20detailed%20Roman%20Lorica%20Segmentata%20armor%20on%20a%20stand%2C%20shiny%20iron%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
+        imageUrl: '/assets/aistudio/Roman_Lorica_Segmentata_Armor_c6e34ac4.png',
         items: [
           {
             id: 'lorica-seg',
@@ -246,7 +251,7 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'The Galea: Protecting the Mind',
         content: 'The Roman helmet, or **Galea**, evolved over centuries. By the time of Caesar, it featured large cheek pieces (paragnathides) and a broad neck guard. \n\nNotice the lack of a full face mask. Romans prioritized visibility and the ability to hear commands over total facial protection. The "brow ridge" was added to deflect overhead sword blows from Gallic warriors.',
-        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20close%20up%20of%20a%20Roman%20Galea%20helmet%2C%20bronze%20and%20iron%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
+        imageUrl: '/assets/aistudio/Weathered_Roman_Imperial_Helmet_c79779ad.png',
         items: [
           {
             id: 'galea-imperial',
@@ -279,7 +284,7 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'The Gladius: The Sword that Conquered the World',
         content: 'The **Gladius Hispaniensis** was a short sword designed primarily for stabbing. In the tight "Scutum" formation, there was no room to swing a long sword. \n\nA Roman would hide behind his shield and deliver quick, lethal thrusts to the enemy\'s abdomen or throat. It was efficient, brutal, and terrifyingly effective.',
-        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20close%20up%20of%20a%20Roman%20Gladius%20sword%2C%20wooden%20hilt%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
+        imageUrl: '/assets/aistudio/Ancient_Roman_Gladius_on_Slate_bc522a89.png',
         items: [
           {
             id: 'gladius',
@@ -322,7 +327,7 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'The Pilum: The Shield-Breaker',
         content: 'Before the swords came out, the Romans threw the **Pilum**. This heavy javelin had a unique design: a long, thin iron neck that would bend upon impact. \n\nIf it hit an enemy shield, it would stick and bend, making the shield impossible to use and heavy to carry. The enemy would be forced to drop their shield right as the Roman line charged.',
-        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20Roman%20soldiers%20throwing%20pila%20javelins%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
+        imageUrl: '/assets/aistudio/Weathered_Roman_Pilum_on_Smoky_Background_2d3863bc.png',
         items: [
           {
             id: 'pilum-item',
@@ -355,7 +360,7 @@ export const MISSIONS: Mission[] = [
         type: 'learn',
         title: 'The Scutum: The Mobile Wall',
         content: 'The **Scutum** was a large, curved rectangular shield made of three layers of wood glued together. It was covered in leather and reinforced with a metal boss in the center. \n\nIt provided almost total body coverage. When soldiers stood side-by-side, they created an impenetrable wall of wood and iron.',
-        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20Roman%20soldiers%20holding%20large%20rectangular%20Scutum%20shields%2C%20shield%20wall%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
+        imageUrl: romanTestudoFormationImg,
         items: [
           {
             id: 'scutum-item',
@@ -372,6 +377,7 @@ export const MISSIONS: Mission[] = [
         type: 'task',
         title: 'The Testudo Formation',
         content: 'Arrows are raining down from the walls of Alesia! The Centurion screams: "TESTUDO!"',
+        imageUrl: romanTestudoFormationImg,
         task: {
           type: 'identification',
           question: 'What does "Testudo" mean, and how do you form it?',
@@ -418,7 +424,7 @@ export const MISSIONS: Mission[] = [
         type: 'complete',
         title: 'Triumph of the Legion',
         content: 'Alesia has fallen. Vercingetorix has surrendered. You have survived the campaign and proven yourself a true Roman Legionary. Caesar himself has noted your bravery in his commentaries. \n\nYou have earned the **Eagle of the Legion** badge and 1500 XP!',
-        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20Roman%20triumph%2C%20eagle%20standard%2C%20victory%20celebration%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
+        imageUrl: romanTriumphVictoryImg,
         xpValue: 500
       },
       {
@@ -426,7 +432,7 @@ export const MISSIONS: Mission[] = [
         type: 'complete',
         title: 'A Hard-Won Victory',
         content: 'The battle is over, but your equipment is ruined and you are wounded. You have much to learn about the discipline of the Legion. Still, Rome is victorious. \n\nYou have earned 800 XP.',
-        imageUrl: 'https://image.pollinations.ai/prompt/Cinematic%20view%20of%20a%20battered%20Roman%20centurion%20after%20battle%2C%20sunset%2C%20somber%2C%20in%20the%20style%20of%20nanao%20abanana%2C%208k?width=1000&height=600&model=flux',
+        imageUrl: romanCastrumCampImg,
         xpValue: 200
       }
     ]

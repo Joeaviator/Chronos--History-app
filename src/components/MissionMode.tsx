@@ -1,12 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { BookOpen, Eye, Zap, CheckCircle2, ChevronRight, ChevronLeft, Trophy, Info, AlertCircle, RotateCcw, MessageSquare, LogIn, Star } from 'lucide-react';
+import { BookOpen, Eye, Zap, CheckCircle2, ChevronRight, ChevronLeft, Trophy, Info, AlertCircle, RotateCcw, MessageSquare, LogIn, Star, Cuboid } from 'lucide-react';
 import { Mission, UserProgress } from '../types';
 import { MISSIONS } from '../constants/missions';
 import { HISTORICAL_FIGURES } from '../constants';
 import { readLocalProgress, grantGrindOSXp } from '../services/ecosystemService';
 import { consumeXpBoostCharge } from '../services/starShopService';
 import { useApp } from './Layout';
+import { OptimizedImage } from './OptimizedImage';
 import { cn } from '../lib/utils';
 import { db, doc, setDoc, increment, arrayUnion, onSnapshot, handleFirestoreError, OperationType } from '../firebase';
 
@@ -19,6 +20,11 @@ export const MissionMode: React.FC = () => {
   const [missionXp, setMissionXp] = useState(0);
   const [showHint, setShowHint] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
+  const stepScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    stepScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [currentStepId]);
 
   // Load user progress from Firestore (or localStorage preview progress for guests)
   useEffect(() => {
@@ -209,7 +215,10 @@ export const MissionMode: React.FC = () => {
   };
 
   return (
-    <div className="h-full flex flex-col p-6 md:p-12 max-w-6xl mx-auto w-full">
+    <div className={cn(
+      "h-full flex flex-col max-w-6xl mx-auto w-full px-5 md:px-10",
+      selectedMission ? "pt-3 pb-4 md:pt-4 md:pb-6" : "py-6 md:py-10"
+    )}>
       <AnimatePresence mode="wait">
         {!selectedMission ? (
           <motion.div
@@ -322,23 +331,23 @@ export const MissionMode: React.FC = () => {
         ) : (
           <motion.div
             key="mission-active"
-            initial={{ opacity: 0, scale: 0.95 }}
+            initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 1.05 }}
-            className="flex-1 flex flex-col gap-8"
+            exit={{ opacity: 0, scale: 1.02 }}
+            className="flex-initial min-h-0 flex flex-col gap-3"
           >
             {/* Mission Header */}
-            <div className="flex items-center justify-between border-b pb-6 border-white/10">
-              <div className="flex items-center gap-4">
+            <div className="flex items-center justify-between border-b pb-3 border-white/10 shrink-0">
+              <div className="flex items-center gap-3">
                 <button 
                   onClick={() => setSelectedMission(null)}
                   className="p-2 rounded-full hover:bg-white/10 transition-colors"
                 >
-                  <ChevronLeft size={24} />
+                  <ChevronLeft size={22} />
                 </button>
                 <div>
-                  <h3 className="text-sm font-bold opacity-50 uppercase tracking-widest">{currentMission.title}</h3>
-                  <div className="flex items-center gap-2">
+                  <h3 className="text-xs font-bold opacity-55 uppercase tracking-widest">{currentMission.title}</h3>
+                  <div className="flex items-center gap-1.5 mt-1">
                     {currentMission.steps.map((_, i) => (
                       <div 
                         key={i} 
@@ -353,40 +362,43 @@ export const MissionMode: React.FC = () => {
                   </div>
                 </div>
               </div>
-              <div className="hidden md:flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 border border-white/10">
-                <Zap size={16} className={theme === 'futuristic' ? "text-cyan-400" : "text-amber-500"} />
-                <span className="text-xs font-bold uppercase tracking-tighter">{missionXp} XP</span>
+              <div className="hidden md:flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white/5 border border-white/10">
+                <Zap size={15} className={theme === 'futuristic' ? "text-cyan-400" : "text-amber-500"} />
+                <span className="text-xs font-bold uppercase tracking-tighter tabular-nums">{missionXp} XP</span>
               </div>
             </div>
 
             {/* Step Content */}
-            <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar">
+            <div
+              ref={stepScrollRef}
+              className="max-h-[calc(100vh-15.5rem)] min-h-0 overflow-y-auto pr-2 custom-scrollbar"
+            >
               <AnimatePresence mode="wait">
                 <motion.div
                   key={currentStep?.id}
                   initial={{ opacity: 0, x: 20 }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: -20 }}
-                  className="space-y-8"
+                  className="space-y-5 pb-3"
                 >
                   {/* Step Icon & Title */}
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-3.5">
                     <div className={cn(
-                      "p-4 rounded-2xl",
+                      "p-3 rounded-2xl",
                       theme === 'futuristic' ? "bg-cyan-500/20 text-cyan-400" : "bg-amber-500/20 text-amber-500"
                     )}>
-                      {currentStep?.type === 'intro' && <Info size={32} />}
-                      {currentStep?.type === 'learn' && <BookOpen size={32} />}
-                      {currentStep?.type === 'visual' && <Eye size={32} />}
-                      {currentStep?.type === 'task' && <Zap size={32} />}
-                      {currentStep?.type === 'complete' && <CheckCircle2 size={32} />}
+                      {currentStep?.type === 'intro' && <Info size={26} />}
+                      {currentStep?.type === 'learn' && <BookOpen size={26} />}
+                      {currentStep?.type === 'visual' && <Eye size={26} />}
+                      {currentStep?.type === 'task' && <Zap size={26} />}
+                      {currentStep?.type === 'complete' && <CheckCircle2 size={26} />}
                     </div>
                     <div>
                       <span className="text-[10px] font-bold uppercase tracking-[0.3em] opacity-50">
                         {currentStep?.type} Phase
                       </span>
                       <h2 className={cn(
-                        "text-3xl font-black",
+                        "text-2xl md:text-3xl font-black leading-tight",
                         theme === 'ancient' && "font-serif"
                       )}>
                         {currentStep?.title}
@@ -395,8 +407,8 @@ export const MissionMode: React.FC = () => {
                   </div>
 
                   {/* Main Content */}
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
-                    <div className="space-y-6">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+                    <div className="space-y-4">
                       <div className={cn(
                         "text-lg leading-relaxed opacity-80 whitespace-pre-wrap",
                         theme === 'ancient' ? "font-serif" : "font-sans"
@@ -429,11 +441,11 @@ export const MissionMode: React.FC = () => {
                               )}
                             >
                               <div className="aspect-video rounded-2xl overflow-hidden border border-white/10">
-                                <img 
-                                  src={side.imageUrl} 
-                                  alt={side.title} 
+                                <OptimizedImage
+                                  src={side.imageUrl}
+                                  alt={side.title}
                                   className="w-full h-full object-cover"
-                                  referrerPolicy="no-referrer"
+                                  fallbackType="scene"
                                 />
                               </div>
                               <h5 className={cn(
@@ -497,17 +509,17 @@ export const MissionMode: React.FC = () => {
                         )}>
                           <div className="flex items-center gap-4 mb-4">
                             <div className={cn(
-                              "w-12 h-12 rounded-full border-2 overflow-hidden",
+                              "w-12 h-12 rounded-full border-2 overflow-hidden shrink-0",
                               theme === 'futuristic' ? "border-cyan-500" : "border-amber-600"
                             )}>
-                              <img 
+                              <OptimizedImage
                                 src={
                                   HISTORICAL_FIGURES.find(f => f.id === currentStep.characterHint?.figureId)?.avatar ||
                                   HISTORICAL_FIGURES[0].avatar
-                                } 
-                                alt="Guide" 
+                                }
+                                alt="Guide"
                                 className="w-full h-full object-cover"
-                                referrerPolicy="no-referrer"
+                                fallbackType="avatar"
                               />
                             </div>
                             <div>
@@ -529,18 +541,17 @@ export const MissionMode: React.FC = () => {
 
                       {/* Image Display */}
                       {currentStep?.imageUrl && (
-                        <motion.div 
-                          initial={{ opacity: 0, scale: 0.9 }}
+                        <motion.div
+                          initial={{ opacity: 0, scale: 0.95 }}
                           animate={{ opacity: 1, scale: 1 }}
                           className="relative group"
                         >
-                          <img 
-                            src={currentStep.imageUrl} 
+                          <OptimizedImage
+                            src={currentStep.imageUrl}
                             alt={currentStep.title}
-                            className="w-full aspect-video object-cover rounded-3xl border-4 border-white/10 shadow-2xl"
-                            referrerPolicy="no-referrer"
+                            className="w-full aspect-video rounded-3xl border-4 border-white/10 shadow-2xl"
+                            fallbackType="scene"
                           />
-                          <div className="absolute inset-0 rounded-3xl bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
                         </motion.div>
                       )}
 
@@ -556,11 +567,11 @@ export const MissionMode: React.FC = () => {
                                 theme === 'futuristic' ? "bg-cyan-500/5 border-cyan-500/20" : "bg-amber-900/10 border-amber-900/20"
                               )}
                             >
-                              <img 
-                                src={item.imageUrl} 
-                                alt={item.name} 
-                                className="w-28 h-20 rounded-xl object-cover border-2 border-white/10 shrink-0"
-                                referrerPolicy="no-referrer"
+                              <OptimizedImage
+                                src={item.imageUrl}
+                                alt={item.name}
+                                className="w-28 h-20 rounded-xl border-2 border-white/10 shrink-0"
+                                fallbackType="artifact"
                               />
                               <div>
                                 <h4 className={cn(
@@ -580,59 +591,74 @@ export const MissionMode: React.FC = () => {
               </AnimatePresence>
             </div>
 
-            {/* Navigation Controls */}
-            <div className="flex items-center justify-between pt-6 border-t border-white/10">
+            {/* Navigation Controls (Pinned / Elevated in Viewport) */}
+            <div className={cn(
+              "sticky bottom-4 z-30 shrink-0 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-2xl border backdrop-blur-xl shadow-2xl",
+              theme === 'futuristic'
+                ? "bg-black/85 border-cyan-500/25"
+                : "bg-[#1a140e]/90 border-amber-700/35"
+            )}>
               <button
                 onClick={handleBack}
                 disabled={history.length === 0}
-                className="flex items-center gap-2 px-6 py-3 rounded-xl font-bold transition-all disabled:opacity-20 hover:bg-white/5"
+                className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-sm transition-all disabled:opacity-25 hover:bg-white/10"
               >
-                <ChevronLeft size={20} /> Back
+                <ChevronLeft size={18} /> Back
               </button>
 
               {currentStep?.type === 'complete' ? (
-                <div className="flex flex-wrap gap-3 justify-end">
+                <div className="flex flex-wrap gap-2.5 justify-end">
                   <button
                     onClick={() => {
                       setPreferredEra(currentMission.era);
                       setMode('visualizer');
                     }}
                     className={cn(
-                      "flex items-center gap-2 px-5 py-3.5 rounded-2xl font-bold transition-all border",
+                      "flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all border",
                       theme === 'futuristic' ? "border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/10" : "border-amber-600/30 text-amber-300 hover:bg-amber-600/10"
                     )}
                   >
-                    <Eye size={18} />
+                    <Eye size={16} />
                     <span>Visualize Era</span>
+                  </button>
+                  <button
+                    onClick={() => setMode('scholar')}
+                    className={cn(
+                      "flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all border",
+                      theme === 'futuristic' ? "border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/10" : "border-amber-600/30 text-amber-300 hover:bg-amber-600/10"
+                    )}
+                  >
+                    <Cuboid size={16} />
+                    <span>Launch 3D & Tactics Lab</span>
                   </button>
                   <button
                     onClick={() => setMode('talk')}
                     className={cn(
-                      "flex items-center gap-2 px-5 py-3.5 rounded-2xl font-bold transition-all border",
+                      "flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all border",
                       theme === 'futuristic' ? "border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/10" : "border-amber-600/30 text-amber-300 hover:bg-amber-600/10"
                     )}
                   >
-                    <MessageSquare size={18} />
+                    <MessageSquare size={16} />
                     <span>Debrief in Comm-Link</span>
                   </button>
                   <button
                     onClick={() => startMission(currentMission)}
                     className={cn(
-                      "flex items-center gap-2 px-5 py-3.5 rounded-2xl font-bold transition-all border",
+                      "flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all border",
                       theme === 'futuristic' ? "border-cyan-500/30 text-cyan-400 hover:bg-cyan-500/10" : "border-amber-600/30 text-amber-600 hover:bg-amber-600/10"
                     )}
                   >
-                    <RotateCcw size={18} />
+                    <RotateCcw size={16} />
                     <span>Replay</span>
                   </button>
                   <button
                     onClick={finishMission}
                     className={cn(
-                      "flex items-center gap-2 px-7 py-3.5 rounded-2xl font-black uppercase tracking-widest transition-all shadow-xl",
+                      "flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all shadow-xl",
                       theme === 'futuristic' ? "bg-cyan-500 text-black neon-glow" : "bg-amber-600 text-white"
                     )}
                   >
-                    <Trophy size={18} />
+                    <Trophy size={16} />
                     <span>Claim Rewards</span>
                   </button>
                 </div>
@@ -641,11 +667,11 @@ export const MissionMode: React.FC = () => {
                   onClick={handleNext}
                   disabled={(currentStep?.type === 'task' || currentStep?.type === 'scenario') && !taskFeedback}
                   className={cn(
-                    "flex items-center gap-2 px-8 py-4 rounded-2xl font-black uppercase tracking-widest transition-all disabled:opacity-20 disabled:grayscale",
+                    "flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all disabled:opacity-25 disabled:grayscale",
                     theme === 'futuristic' ? "bg-cyan-500 text-black neon-glow" : "bg-amber-600 text-black"
                   )}
                 >
-                  Next Phase <ChevronRight size={20} />
+                  Next Phase <ChevronRight size={18} />
                 </button>
               )}
             </div>

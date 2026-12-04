@@ -15,6 +15,7 @@ export const MuseumMode: React.FC = () => {
   const [aiStory, setAiStory] = useState<string | null>(null);
   const [storyError, setStoryError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [curatorNote, setCuratorNote] = useState<string | null>(null);
   const examinedIdsRef = useRef<Set<string>>(new Set());
 
   const handleArtifactClick = async (artifact: Artifact) => {
@@ -151,12 +152,24 @@ export const MuseumMode: React.FC = () => {
               className="absolute top-4 left-4 w-6 h-6 cursor-help opacity-0 group-hover:opacity-100"
               onClick={(e) => {
                 e.stopPropagation();
-                alert(`CURATOR'S NOTE: This ${artifact.name} was actually found by a local farmer who thought it was a common kitchen tool!`);
+                setCuratorNote(`CURATOR'S NOTE: This ${artifact.name} was actually found by a local farmer who thought it was a common kitchen tool!`);
               }}
             />
           </motion.div>
         ))}
       </div>
+
+      {curatorNote && (
+        <div className="mt-6 p-4 rounded-2xl border border-amber-400/40 bg-amber-950/60 text-amber-100 text-xs flex items-center justify-between gap-4">
+          <span>{curatorNote}</span>
+          <button
+            onClick={() => setCuratorNote(null)}
+            className="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-[10px] font-bold uppercase tracking-wider shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       <AnimatePresence>
         {selectedArtifact && (
