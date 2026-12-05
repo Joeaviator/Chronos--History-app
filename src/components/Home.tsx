@@ -256,7 +256,7 @@ export const Home: React.FC = () => {
           <ModeCard
             index={5}
             title="ChronoLab 3D & Study"
-            desc="Explore interactive 3D Colosseum & Giza cutaways, command Roman battle formations, plus AI study decks (Pro)."
+            desc="Take 3D Virtual Tours & split open the Colosseum, Aqueduct & Taj Mahal, command Roman formations, plus AI decks (Pro)."
             onClick={() => setMode('scholar')}
             icon={<GraduationCap size={28} />}
           />

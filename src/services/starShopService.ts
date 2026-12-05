@@ -30,7 +30,7 @@ export const STAR_SHOP_CATALOG: StarShopItem[] = [
     targetPlan: 'plus',
     badge: 'POPULAR',
     features: [
-      'ChronoLab 3D Explorer (Colosseum, Aqueduct & Giza Cutaways)',
+      'ChronoLab 3D Explorer (Colosseum, Aqueduct & Taj Mahal 3D Tours)',
       'Playable Roman Siege & Testudo Formation Sandbox',
       'Historical Roundtable & Voice Read-Aloud Narration',
       'What-If Simulator, AI Study Decks & 100 Studio renders/mo',

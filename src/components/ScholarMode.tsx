@@ -256,7 +256,7 @@ export const ScholarMode: React.FC = () => {
             {[
               {
                 title: 'Interactive 3D Monument Explorer',
-                desc: 'Orbit, slice open, and inspect the 3D Roman Colosseum, Pont du Gard Aqueduct flow physics, and Giza Pyramid chambers.',
+                desc: 'Orbit, split open, walk through, and take 3D Virtual Tours of the Roman Colosseum, Pont du Gard Aqueduct, and Taj Mahal.',
               },
               {
                 title: 'Playable Roman Siege Sandbox',

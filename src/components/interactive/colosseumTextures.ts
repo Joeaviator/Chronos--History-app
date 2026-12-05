@@ -6,7 +6,10 @@ export interface ProceduralTextureSet {
   sand: THREE.CanvasTexture;
   wood: THREE.CanvasTexture;
   marbleSteps: THREE.CanvasTexture;
-  limestone: THREE.CanvasTexture;
+  whiteMarble: THREE.CanvasTexture;
+  redSandstone: THREE.CanvasTexture;
+  earthDirt: THREE.CanvasTexture;
+  grass: THREE.CanvasTexture;
   water: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
   dispose: () => void;
@@ -63,7 +66,6 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       const shade = 205 + ((r * 17 + c * 31) % 24) - 12;
       travCtx.fillStyle = `rgb(${shade + 12}, ${shade - 4}, ${shade - 32})`;
       travCtx.fillRect(c * colW + offset + 2, r * rowH + 2, colW - 4, rowH - 4);
-      // Subtle travertine pitting
       travCtx.fillStyle = 'rgba(110, 88, 60, 0.14)';
       for (let p = 0; p < 5; p++) {
         const px = c * colW + offset + ((p * 29 + r * 13) % (colW - 14)) + 6;
@@ -108,7 +110,6 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       i % 3 === 0 ? 'rgba(255, 240, 200, 0.25)' : 'rgba(148, 108, 55, 0.22)';
     sandCtx.fillRect(x, y, 2, 2);
   }
-  // Faint raked arena ring lines
   sandCtx.strokeStyle = 'rgba(160, 118, 62, 0.16)';
   sandCtx.lineWidth = 3;
   for (let rad = 36; rad < 250; rad += 38) {
@@ -146,22 +147,126 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
   const marbleSteps = register(configureTexture(marbC, 4, 2, maxAnisotropy));
 
-  // 6. Tura White Limestone Casing (Giza)
-  const [limeC, limeCtx] = makeCanvas(512, 512);
-  limeCtx.fillStyle = '#eae1cb';
-  limeCtx.fillRect(0, 0, 512, 512);
+  // 6. Makrana Veined White Marble (Taj Mahal)
+  const [wmC, wmCtx] = makeCanvas(512, 512);
+  wmCtx.fillStyle = '#f6f2ea';
+  wmCtx.fillRect(0, 0, 512, 512);
+  // Subtle marble veins
+  wmCtx.strokeStyle = 'rgba(182, 174, 162, 0.26)';
+  wmCtx.lineWidth = 2;
+  for (let i = 0; i < 18; i++) {
+    wmCtx.beginPath();
+    const startY = (i * 41) % 512;
+    wmCtx.moveTo(0, startY);
+    wmCtx.bezierCurveTo(
+      170,
+      startY + ((i % 2 === 0 ? 1 : -1) * 28),
+      340,
+      startY - ((i % 3 === 0 ? 1 : -1) * 24),
+      512,
+      (startY + 34) % 512
+    );
+    wmCtx.stroke();
+  }
+  // Faint Mughal marble slab seams
+  wmCtx.strokeStyle = 'rgba(164, 152, 136, 0.22)';
+  wmCtx.lineWidth = 1.5;
+  for (let r = 0; r <= 8; r++) {
+    const y = r * 64;
+    wmCtx.beginPath();
+    wmCtx.moveTo(0, y);
+    wmCtx.lineTo(512, y);
+    wmCtx.stroke();
+  }
+  const whiteMarble = register(configureTexture(wmC, 2, 2, maxAnisotropy));
+
+  // 7. Agra Red Sandstone (Taj Mahal Terrace & Pavilions)
+  const [rsC, rsCtx] = makeCanvas(512, 512);
+  rsCtx.fillStyle = '#a34a3a';
+  rsCtx.fillRect(0, 0, 512, 512);
   for (let r = 0; r < 10; r++) {
     const y = r * 51.2;
     const off = (r % 2) * 32;
     for (let c = -1; c < 9; c++) {
-      const v = ((r * 13 + c * 29) % 14) - 7;
-      limeCtx.fillStyle = `rgb(${232 + v}, ${222 + v}, ${198 + v})`;
-      limeCtx.fillRect(c * 64 + off + 1, y + 1, 62, 49);
+      const v = ((r * 19 + c * 31) % 18) - 9;
+      rsCtx.fillStyle = `rgb(${164 + v}, ${74 + Math.floor(v * 0.6)}, ${58 + Math.floor(v * 0.5)})`;
+      rsCtx.fillRect(c * 64 + off + 1.5, y + 1.5, 61, 48.2);
     }
   }
-  const limestone = register(configureTexture(limeC, 3, 3, maxAnisotropy));
+  rsCtx.strokeStyle = 'rgba(232, 208, 180, 0.22)';
+  rsCtx.lineWidth = 1.5;
+  for (let r = 0; r <= 10; r++) {
+    rsCtx.beginPath();
+    rsCtx.moveTo(0, r * 51.2);
+    rsCtx.lineTo(512, r * 51.2);
+    rsCtx.stroke();
+  }
+  const redSandstone = register(configureTexture(rsC, 3, 3, maxAnisotropy));
 
-  // 7. Roman Water Caustic Surface (Naumachia & Aqueduct)
+  // 8. Rich Compacted Earth, Dirt & Pebble Soil
+  const [dirtC, dirtCtx] = makeCanvas(512, 512);
+  dirtCtx.fillStyle = '#6d5036';
+  dirtCtx.fillRect(0, 0, 512, 512);
+  // Organic mottled soil patches
+  for (let i = 0; i < 65; i++) {
+    const x = (i * 89) % 512;
+    const y = (i * 149) % 512;
+    const rad = 24 + (i % 34);
+    const g = dirtCtx.createRadialGradient(x, y, 2, x, y, rad);
+    g.addColorStop(
+      0,
+      i % 2 === 0 ? 'rgba(92, 66, 42, 0.36)' : 'rgba(134, 102, 68, 0.28)'
+    );
+    g.addColorStop(1, 'rgba(109, 80, 54, 0)');
+    dirtCtx.fillStyle = g;
+    dirtCtx.beginPath();
+    dirtCtx.arc(x, y, rad, 0, Math.PI * 2);
+    dirtCtx.fill();
+  }
+  // Fine grit, clay flecks & small stones
+  for (let i = 0; i < 6500; i++) {
+    const x = (i * 97 + (i % 13) * 7) % 512;
+    const y = (i * 193 + (i % 29) * 5) % 512;
+    const size = i % 17 === 0 ? 3 : 2;
+    dirtCtx.fillStyle =
+      i % 5 === 0
+        ? 'rgba(176, 146, 108, 0.28)'
+        : i % 3 === 0
+          ? 'rgba(54, 37, 22, 0.32)'
+          : 'rgba(128, 92, 58, 0.22)';
+    dirtCtx.fillRect(x, y, size, size);
+  }
+  const earthDirt = register(configureTexture(dirtC, 8, 8, maxAnisotropy));
+
+  // 9. Sunlit Garden Turf & Meadow Grass
+  const [grC, grCtx] = makeCanvas(512, 512);
+  grCtx.fillStyle = '#476f34';
+  grCtx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 40; i++) {
+    const x = (i * 113) % 512;
+    const y = (i * 179) % 512;
+    const rad = 28 + (i % 36);
+    const g = grCtx.createRadialGradient(x, y, 4, x, y, rad);
+    g.addColorStop(
+      0,
+      i % 2 === 0 ? 'rgba(92, 138, 62, 0.35)' : 'rgba(48, 82, 34, 0.32)'
+    );
+    g.addColorStop(1, 'rgba(71, 111, 52, 0)');
+    grCtx.fillStyle = g;
+    grCtx.beginPath();
+    grCtx.arc(x, y, rad, 0, Math.PI * 2);
+    grCtx.fill();
+  }
+  for (let i = 0; i < 5200; i++) {
+    const x = (i * 67) % 512;
+    const y = (i * 151 + (i % 23) * 9) % 512;
+    grCtx.fillStyle =
+      i % 2 === 0 ? 'rgba(116, 164, 76, 0.28)' : 'rgba(36, 62, 24, 0.28)';
+    grCtx.fillRect(x, y, 2, 4);
+  }
+  const grass = register(configureTexture(grC, 6, 6, maxAnisotropy));
+
+  // 10. Roman Water & Mughal Reflecting Pool Surface
   const [watC, watCtx] = makeCanvas(512, 512);
   watCtx.fillStyle = '#1b8cb8';
   watCtx.fillRect(0, 0, 512, 512);
@@ -178,7 +283,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
   const water = register(configureTexture(watC, 3, 3, maxAnisotropy));
 
-  // 8. Soft Radial Contact Shadow Disc (for ground anchoring)
+  // 11. Soft Radial Contact Shadow Disc (for ground anchoring)
   const [shC, shCtx] = makeCanvas(512, 512);
   shCtx.clearRect(0, 0, 512, 512);
   const grad = shCtx.createRadialGradient(256, 256, 40, 256, 256, 250);
@@ -197,7 +302,10 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     sand,
     wood,
     marbleSteps,
-    limestone,
+    whiteMarble,
+    redSandstone,
+    earthDirt,
+    grass,
     water,
     contactShadow,
     dispose: () => {
