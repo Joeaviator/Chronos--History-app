@@ -67,9 +67,35 @@ export const ShopMode: React.FC = () => {
           : `Unlocked "${item.title}" for ${res.starsSpent} Stars! Remaining balance: ${res.wallet.stars} Stars.`
       );
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : 'Unable to complete Star purchase right now.'
-      );
+      let friendlyMsg = 'Unable to complete Star purchase right now.';
+      if (err instanceof Error && err.message) {
+        try {
+          const parsed = JSON.parse(err.message) as {
+            error?: string;
+            path?: string;
+            authInfo?: { emailVerified?: boolean; providerInfo?: Array<{ providerId?: string }> };
+          };
+          if (parsed && typeof parsed.error === 'string') {
+            const isPasswordUnverified =
+              parsed.authInfo?.emailVerified === false &&
+              parsed.authInfo?.providerInfo?.some((p) => p.providerId === 'password');
+            if (isPasswordUnverified) {
+              friendlyMsg =
+                'Firestore rejected the purchase because your email/password account is not verified yet, or use StarVortex Passport / Google sign-in.';
+            } else if (parsed.error.toLowerCase().includes('permission')) {
+              friendlyMsg =
+                'Missing Firestore write permissions for your Star balance or Monthly Pass. Make sure the latest Chronos Firestore rules are deployed to your StarVortexAI project.';
+            } else {
+              friendlyMsg = parsed.error;
+            }
+          } else {
+            friendlyMsg = err.message;
+          }
+        } catch {
+          friendlyMsg = err.message;
+        }
+      }
+      setErrorMessage(friendlyMsg);
     } finally {
       setPurchasingId(null);
     }

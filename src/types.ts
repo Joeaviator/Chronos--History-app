@@ -181,6 +181,8 @@ export interface VisualizerScene {
   context: string;
   imageUrl: string;
   imagePrompt?: string;
+  geminiResponse?: string;
+  geminiModel?: string;
   provider?: 'openai' | 'pollinations' | 'curated';
   hotspots: VisualizerHotspot[];
   authorName?: string;

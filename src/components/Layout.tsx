@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { Theme, AppMode, CreditPlan, UserCreditsState, StarWalletState } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
 import { OptimizedImage } from './OptimizedImage';
-import { Sparkles, Scroll, Clock, MessageSquare, Home, LogIn, LogOut, Target, Eye, ArrowUp, ArrowDown, ExternalLink, GitBranch, Crown, Zap, Star, ShoppingBag, GraduationCap } from 'lucide-react';
+import { Sparkles, Scroll, Clock, MessageSquare, Home, LogIn, LogOut, Target, Eye, ArrowUp, ArrowDown, ExternalLink, GitBranch, Crown, Zap, Star, ShoppingBag, GraduationCap, X, Mail, KeyRound, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import {
   auth,
@@ -10,7 +10,11 @@ import {
   db,
   doc,
   getDoc,
+  googleProvider,
+  signInWithPopup,
   signInWithCustomToken,
+  signInWithEmailAndPassword,
+  sendPasswordResetEmail,
   signOut,
   onAuthStateChanged,
   User
@@ -18,7 +22,9 @@ import {
 import {
   CHRONOS_APP_ID,
   GRINDOS_XP_EVENT,
+  GRINDOS_XP_ERROR_EVENT,
   GrindOSXpEventDetail,
+  GrindOSXpErrorDetail,
   STARVORTEX_MAINFRAME_URL,
   buildPassportLoginUrl,
   syncEcosystemUser,
@@ -132,9 +138,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [preferredEra, setPreferredEra] = useState<string | null>(null);
   const [preferredStudyContext, setPreferredStudyContext] = useState<{ topic: string; era?: string; conversationContext?: string } | null>(null);
   const [resolvedEmail, setResolvedEmail] = useState<string | null>(null);
+  const [userRole, setUserRole] = useState<string | null>(null);
   const [credits, setCredits] = useState<UserCreditsState | null>(null);
   const [starWallet, setStarWallet] = useState<StarWalletState>(DEFAULT_STAR_WALLET);
   const [isSwitchingPlan, setIsSwitchingPlan] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authEmailInput, setAuthEmailInput] = useState('');
+  const [authPasswordInput, setAuthPasswordInput] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authModalError, setAuthModalError] = useState<string | null>(null);
+  const [authModalSuccess, setAuthModalSuccess] = useState<string | null>(null);
   const syncedUidRef = React.useRef<string | null>(null);
 
   // Timeline state hooks
@@ -162,27 +175,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const loadAccountEntitlements = useCallback(async (currentUser: User | null) => {
     if (!currentUser) {
       setResolvedEmail(null);
+      setUserRole(null);
       setCredits(null);
       return;
     }
 
     let emailToUse: string | null = currentUser.email || null;
-    if (!emailToUse) {
-      try {
-        const snap = await getDoc(doc(db, 'users', currentUser.uid));
-        if (snap.exists()) {
-          const data = snap.data();
-          if (typeof data?.email === 'string' && data.email.trim()) {
-            emailToUse = data.email.trim();
-          }
+    let roleToUse: string | null = null;
+    try {
+      const snap = await getDoc(doc(db, 'users', currentUser.uid));
+      if (snap.exists()) {
+        const data = snap.data();
+        if (!emailToUse && typeof data?.email === 'string' && data.email.trim()) {
+          emailToUse = data.email.trim();
         }
-      } catch {
-        // ignore profile read fallback
+        if (typeof data?.role === 'string' && data.role.trim()) {
+          roleToUse = data.role.trim();
+        }
       }
+    } catch {
+      // ignore profile read fallback
     }
 
     setResolvedEmail(emailToUse);
-    const loadedCredits = await fetchUserCredits(currentUser.uid, emailToUse);
+    setUserRole(roleToUse);
+    const loadedCredits = await fetchUserCredits(currentUser.uid, emailToUse, roleToUse);
     setCredits(loadedCredits);
   }, []);
 
@@ -191,12 +208,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setCredits(null);
       return;
     }
-    const updated = await fetchUserCredits(user.uid, resolvedEmail || user.email);
+    const updated = await fetchUserCredits(user.uid, resolvedEmail || user.email, userRole);
     setCredits(updated);
-  }, [user, resolvedEmail]);
+  }, [user, resolvedEmail, userRole]);
 
-  const isSuper = Boolean(user && isSuperAccount(resolvedEmail || user.email));
-  const isTester = Boolean(user && isTesterAccount(resolvedEmail || user.email));
+  const isSuper = Boolean(user && isSuperAccount(resolvedEmail || user.email, userRole));
+  const isTester = Boolean(user && isTesterAccount(resolvedEmail || user.email, userRole));
   const activePlan: CreditPlan = credits?.plan || (isSuper ? 'classroom' : 'free');
   const hasProAccess = Boolean(user && isProPlan(activePlan));
 
@@ -205,13 +222,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!user || !isTester) return;
       setIsSwitchingPlan(true);
       try {
-        const updated = await setTesterPlan(user.uid, resolvedEmail || user.email, targetPlan);
+        const updated = await setTesterPlan(user.uid, resolvedEmail || user.email, targetPlan, userRole);
         setCredits(updated);
       } finally {
         setIsSwitchingPlan(false);
       }
     },
-    [user, isTester, resolvedEmail]
+    [user, isTester, resolvedEmail, userRole]
   );
 
   // Handle Passport SSO callback route (/passport-login-success)
@@ -304,6 +321,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         } else {
           syncedUidRef.current = null;
           setResolvedEmail(null);
+          setUserRole(null);
           setCredits(null);
         }
         if (!isPassportCallbackUrl()) {
@@ -337,8 +355,85 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const login = () => {
     setAuthError(null);
+    setAuthModalError(null);
+    setAuthModalSuccess(null);
+    setShowAuthModal(true);
+  };
+
+  const handleGoogleSignIn = async () => {
+    setAuthModalError(null);
+    setAuthModalSuccess(null);
+    setAuthBusy(true);
+    try {
+      await authPersistenceReady;
+      await signInWithPopup(auth, googleProvider);
+      setShowAuthModal(false);
+      setIsLandingView(false);
+    } catch (err: unknown) {
+      const code = typeof err === 'object' && err && 'code' in err ? String((err as { code?: unknown }).code) : '';
+      if (code === 'auth/popup-closed-by-user') {
+        setAuthModalError('Google sign-in popup was closed before completing sign-in.');
+      } else if (code === 'auth/popup-blocked') {
+        setAuthModalError('Browser blocked the Google popup. Allow popups for this preview or send a password reset email below.');
+      } else {
+        setAuthModalError(err instanceof Error ? err.message : 'Google sign-in failed. Try email reset or Passport below.');
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handlePassportRedirect = () => {
+    setAuthError(null);
     setIsLoggingIn(true);
     window.location.assign(buildPassportLoginUrl());
+  };
+
+  const handleEmailSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanEmail = authEmailInput.trim();
+    if (!cleanEmail || !authPasswordInput) {
+      setAuthModalError('Enter your email and password, or click "Send Password Reset Email" if you forgot your password.');
+      return;
+    }
+    setAuthModalError(null);
+    setAuthModalSuccess(null);
+    setAuthBusy(true);
+    try {
+      await authPersistenceReady;
+      await signInWithEmailAndPassword(auth, cleanEmail, authPasswordInput);
+      setShowAuthModal(false);
+      setIsLandingView(false);
+      setAuthPasswordInput('');
+    } catch (err: unknown) {
+      const code = typeof err === 'object' && err && 'code' in err ? String((err as { code?: unknown }).code) : '';
+      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+        setAuthModalError('Incorrect email or password. Use "Send Password Reset Email" below or sign in instantly with Google (no password needed).');
+      } else {
+        setAuthModalError(err instanceof Error ? err.message : 'Unable to sign in with email and password.');
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handlePasswordReset = async () => {
+    const cleanEmail = authEmailInput.trim();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setAuthModalError('Enter your email address first, then click "Send Password Reset Email".');
+      return;
+    }
+    setAuthModalError(null);
+    setAuthModalSuccess(null);
+    setAuthBusy(true);
+    try {
+      await sendPasswordResetEmail(auth, cleanEmail);
+      setAuthModalSuccess(`Password reset link sent to ${cleanEmail}. Check your inbox or spam folder, or click "Continue with Google" above.`);
+    } catch (err: unknown) {
+      setAuthModalError(err instanceof Error ? err.message : 'Could not send reset email. Check the email address or use Google Sign-In above.');
+    } finally {
+      setAuthBusy(false);
+    }
   };
 
   const logout = async () => {
@@ -447,6 +542,154 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }}>
       {children}
+
+      {/* Sign-In & Password Recovery Modal */}
+      <AnimatePresence>
+        {showAuthModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[220] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+            onClick={() => !authBusy && setShowAuthModal(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 12 }}
+              transition={{ duration: 0.2 }}
+              onClick={(e) => e.stopPropagation()}
+              className={cn(
+                'w-full max-w-md rounded-3xl border p-6 md:p-7 shadow-2xl space-y-5 relative',
+                theme === 'futuristic'
+                  ? 'bg-[#090e18] border-cyan-500/40 text-white'
+                  : 'bg-[#1a140e] border-amber-600/45 text-amber-50'
+              )}
+            >
+              <button
+                onClick={() => !authBusy && setShowAuthModal(false)}
+                className="absolute top-4 right-4 p-2 rounded-xl bg-white/5 hover:bg-white/15 text-white/70 hover:text-white transition-colors"
+                aria-label="Close sign-in dialog"
+              >
+                <X size={16} />
+              </button>
+
+              <div className="space-y-1.5 pr-8">
+                <p className={cn(
+                  'text-[10px] font-black uppercase tracking-[0.28em]',
+                  theme === 'futuristic' ? 'text-cyan-400' : 'text-amber-400'
+                )}>
+                  StarVortexAI · Chronos Access
+                </p>
+                <h2 className="text-xl font-black tracking-tight">
+                  Sign In or Reset Password
+                </h2>
+                <p className="text-xs opacity-70 leading-relaxed">
+                  Don&apos;t remember your password? Use 1-click Google Sign-In (no password needed) or send a password reset link to your email.
+                </p>
+              </div>
+
+              {authModalError && (
+                <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-200 text-xs flex items-start gap-2">
+                  <AlertCircle size={15} className="shrink-0 mt-0.5 text-red-400" />
+                  <span>{authModalError}</span>
+                </div>
+              )}
+
+              {authModalSuccess && (
+                <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 text-xs flex items-start gap-2">
+                  <CheckCircle2 size={15} className="shrink-0 mt-0.5 text-emerald-400" />
+                  <span>{authModalSuccess}</span>
+                </div>
+              )}
+
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={handleGoogleSignIn}
+                  className={cn(
+                    'w-full py-3 px-4 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-colors shadow-lg',
+                    theme === 'futuristic'
+                      ? 'bg-cyan-500 text-black hover:bg-cyan-400'
+                      : 'bg-amber-600 text-white hover:bg-amber-500',
+                    authBusy && 'opacity-60 cursor-wait'
+                  )}
+                >
+                  {authBusy ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
+                  <span>Continue with Google (No Password Needed)</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={authBusy || isLoggingIn}
+                  onClick={handlePassportRedirect}
+                  className="w-full py-2.5 px-4 rounded-xl text-xs font-bold uppercase tracking-wider border border-white/15 bg-white/5 hover:bg-white/10 flex items-center justify-center gap-2 transition-colors"
+                >
+                  <ExternalLink size={14} />
+                  <span>{isLoggingIn ? 'Redirecting...' : 'Sign In via StarVortex Passport'}</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="h-px flex-1 bg-white/10" />
+                <span className="text-[10px] font-bold uppercase tracking-widest opacity-50">
+                  Or Email &amp; Reset
+                </span>
+                <div className="h-px flex-1 bg-white/10" />
+              </div>
+
+              <form onSubmit={handleEmailSignIn} className="space-y-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold uppercase tracking-wider opacity-70 flex items-center gap-1.5">
+                    <Mail size={12} />
+                    <span>Email Address</span>
+                  </label>
+                  <input
+                    type="email"
+                    value={authEmailInput}
+                    onChange={(e) => setAuthEmailInput(e.target.value)}
+                    placeholder="you@gmail.com"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 text-sm outline-none focus:border-cyan-400"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold uppercase tracking-wider opacity-70 flex items-center gap-1.5">
+                    <KeyRound size={12} />
+                    <span>Password</span>
+                  </label>
+                  <input
+                    type="password"
+                    value={authPasswordInput}
+                    onChange={(e) => setAuthPasswordInput(e.target.value)}
+                    placeholder="Leave blank to send reset email"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 text-sm outline-none focus:border-cyan-400"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="submit"
+                    disabled={authBusy}
+                    className="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold uppercase tracking-wider transition-colors"
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={handlePasswordReset}
+                    className="py-2.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-xs font-bold uppercase tracking-wider transition-colors"
+                  >
+                    Forgot Password?
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </AppContext.Provider>
   );
 };
@@ -581,7 +824,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(false);
   const [scrollY, setScrollY] = useState(0);
-  const [xpToasts, setXpToasts] = useState<Array<GrindOSXpEventDetail & { toastKey: string }>>([]);
+  const [xpToasts, setXpToasts] = useState<Array<GrindOSXpEventDetail & { toastKey: string; isError?: boolean; errorMsg?: string }>>([]);
 
   useEffect(() => {
     const handleGrindOSXp = (event: Event) => {
@@ -594,8 +837,36 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       }, 3800);
     };
 
+    const handleGrindOSXpError = (event: Event) => {
+      const detail = (event as CustomEvent<GrindOSXpErrorDetail>).detail;
+      if (!detail) return;
+      const toastKey = `err_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      setXpToasts((prev) => [
+        ...prev.slice(-2),
+        {
+          id: toastKey,
+          sourceApp: CHRONOS_APP_ID,
+          category: 'knowledge',
+          baseXp: 0,
+          shards: 0,
+          label: detail.label,
+          createdAt: Date.now(),
+          toastKey,
+          isError: true,
+          errorMsg: detail.message,
+        },
+      ]);
+      window.setTimeout(() => {
+        setXpToasts((prev) => prev.filter((item) => item.toastKey !== toastKey));
+      }, 5000);
+    };
+
     window.addEventListener(GRINDOS_XP_EVENT, handleGrindOSXp);
-    return () => window.removeEventListener(GRINDOS_XP_EVENT, handleGrindOSXp);
+    window.addEventListener(GRINDOS_XP_ERROR_EVENT, handleGrindOSXpError);
+    return () => {
+      window.removeEventListener(GRINDOS_XP_EVENT, handleGrindOSXp);
+      window.removeEventListener(GRINDOS_XP_ERROR_EVENT, handleGrindOSXpError);
+    };
   }, []);
 
   // Preload critical assets
@@ -827,7 +1098,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           >
             <Crown size={12} className="text-amber-400 shrink-0" />
             <span className="uppercase tracking-wider text-amber-300/90 hidden sm:inline">
-              {isSuper ? 'Super Pass:' : 'Tester Pass:'}
+              {isSuper ? 'Admin:' : 'Tester:'}
             </span>
             {(['free', 'plus', 'classroom'] as CreditPlan[]).map((planKey) => {
               const active = activePlan === planKey;
@@ -912,26 +1183,34 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               transition={{ duration: 0.25 }}
               className={cn(
                 'flex items-center gap-2.5 px-4 py-2.5 rounded-2xl border backdrop-blur-xl shadow-2xl max-w-xs',
-                theme === 'futuristic'
-                  ? 'bg-[#07131a]/95 border-cyan-400/50 text-cyan-100 shadow-cyan-500/20'
-                  : 'bg-[#21170e]/95 border-amber-500/50 text-amber-100 shadow-amber-900/30'
+                toast.isError
+                  ? 'bg-[#220a0a]/95 border-red-400/60 text-red-100 shadow-red-500/20'
+                  : theme === 'futuristic'
+                    ? 'bg-[#07131a]/95 border-cyan-400/50 text-cyan-100 shadow-cyan-500/20'
+                    : 'bg-[#21170e]/95 border-amber-500/50 text-amber-100 shadow-amber-900/30'
               )}
             >
               <div
                 className={cn(
                   'p-1.5 rounded-lg shrink-0',
-                  theme === 'futuristic'
-                    ? 'bg-cyan-400/20 text-cyan-300'
-                    : 'bg-amber-500/20 text-amber-300'
+                  toast.isError
+                    ? 'bg-red-500/25 text-red-300'
+                    : theme === 'futuristic'
+                      ? 'bg-cyan-400/20 text-cyan-300'
+                      : 'bg-amber-500/20 text-amber-300'
                 )}
               >
                 <Zap size={14} />
               </div>
               <div className="min-w-0">
                 <p className="text-xs font-black tracking-wide leading-tight">
-                  +{toast.baseXp} XP · +{toast.shards} Shards synced to GrindOS
+                  {toast.isError
+                    ? 'GrindOS XP Sync Deferred'
+                    : `+${toast.baseXp} XP · +${toast.shards} Shards synced to GrindOS`}
                 </p>
-                <p className="text-[10px] opacity-75 truncate">{toast.label}</p>
+                <p className="text-[10px] opacity-75 truncate">
+                  {toast.isError ? `${toast.label} — Re-syncing via Passport` : toast.label}
+                </p>
               </div>
             </motion.div>
           ))}

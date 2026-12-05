@@ -23,7 +23,7 @@ import romanColosseumArenaImg from '../assets/images/roman_colosseum_arena_17963
 
 export const PLAN_LIMITS: Record<CreditPlan, { label: string; monthlyLimit: number; priceLabel: string; starCost: number }> = {
   free: { label: 'Free Explorer', monthlyLimit: 5, priceLabel: '0 Stars', starCost: 0 },
-  plus: { label: 'Chronos Plus', monthlyLimit: 100, priceLabel: '120 Stars', starCost: 120 },
+  plus: { label: 'Chronos Plus', monthlyLimit: 100, priceLabel: '250 Stars', starCost: 250 },
   classroom: { label: 'Classroom Pass', monthlyLimit: 500, priceLabel: '300 Stars', starCost: 300 },
 };
 
@@ -333,19 +333,22 @@ export const TESTER_EMAILS = [
 ] as const;
 
 export const SUPER_EMAILS = [
+  'incognitoa350900ulr@gmail.com',
   'joshuakar.aviator@gmail.com',
 ] as const;
 
-export function isSuperAccount(email?: string | null): boolean {
+export function isSuperAccount(email?: string | null, role?: string | null): boolean {
+  if (role && role.trim().toLowerCase() === 'admin') return true;
   if (!email) return false;
   const normalized = email.trim().toLowerCase();
   return (SUPER_EMAILS as readonly string[]).includes(normalized);
 }
 
-export function isTesterAccount(email?: string | null): boolean {
+export function isTesterAccount(email?: string | null, role?: string | null): boolean {
+  if (isSuperAccount(email, role)) return true;
   if (!email) return false;
   const normalized = email.trim().toLowerCase();
-  return (TESTER_EMAILS as readonly string[]).includes(normalized) || isSuperAccount(normalized);
+  return (TESTER_EMAILS as readonly string[]).includes(normalized);
 }
 
 export function isProPlan(plan?: CreditPlan | null): boolean {
@@ -354,6 +357,14 @@ export function isProPlan(plan?: CreditPlan | null): boolean {
 
 function getManualPlanOverrideKey(uid: string): string {
   return `chronos_manual_plan_${uid}`;
+}
+
+function hasSessionManualOverride(uid: string): boolean {
+  try {
+    return Boolean(sessionStorage.getItem(getManualPlanOverrideKey(uid)));
+  } catch {
+    return false;
+  }
 }
 
 function readLocalCredits(uid: string, allowTesterOverride = false, isSuper = false): UserCreditsState {
@@ -375,7 +386,7 @@ function readLocalCredits(uid: string, allowTesterOverride = false, isSuper = fa
         }
         let safePlan: CreditPlan =
           parsed.plan === 'plus' || parsed.plan === 'classroom' ? parsed.plan : 'free';
-        if (isSuper && safePlan === 'free' && !localStorage.getItem(getManualPlanOverrideKey(uid))) {
+        if (isSuper && safePlan === 'free' && !hasSessionManualOverride(uid)) {
           safePlan = 'classroom';
         }
         return {
@@ -399,7 +410,7 @@ function readLocalCredits(uid: string, allowTesterOverride = false, isSuper = fa
   };
 }
 
-function writeLocalCredits(state: UserCreditsState): void {
+export function writeLocalCredits(state: UserCreditsState): void {
   try {
     localStorage.setItem(`${LOCAL_CREDITS_KEY}_${state.uid}`, JSON.stringify(state));
   } catch {
@@ -407,45 +418,79 @@ function writeLocalCredits(state: UserCreditsState): void {
   }
 }
 
+const PLAN_RANK: Record<CreditPlan, number> = {
+  free: 0,
+  plus: 1,
+  classroom: 2,
+};
+
 export async function fetchUserCredits(
   uid: string,
-  email?: string | null
+  email?: string | null,
+  role?: string | null
 ): Promise<UserCreditsState> {
   const monthKey = getCurrentMonthKey();
-  const isTester = isTesterAccount(email);
-  const isSuper = isSuperAccount(email);
+  let resolvedRole: string | null = role ?? null;
+  let resolvedEmail: string | null = email ?? null;
+
+  let profilePlan: CreditPlan | null = null;
+  let profilePlanMonth: string | null = null;
+  try {
+    const userSnap = await getDoc(doc(db, 'users', uid));
+    if (userSnap.exists()) {
+      const uData = userSnap.data() as Record<string, unknown>;
+      if (!resolvedEmail && typeof uData.email === 'string' && uData.email.trim()) {
+        resolvedEmail = uData.email.trim();
+      }
+      if (!resolvedRole && typeof uData.role === 'string' && uData.role.trim()) {
+        resolvedRole = uData.role.trim();
+      }
+      if (uData.chronosPlan === 'plus' || uData.chronosPlan === 'classroom') {
+        profilePlan = uData.chronosPlan;
+        profilePlanMonth =
+          typeof uData.chronosPlanMonth === 'string' ? uData.chronosPlanMonth : null;
+      }
+    }
+  } catch {
+    // ignore user doc plan fallback read errors
+  }
+
+  const isTester = isTesterAccount(resolvedEmail, resolvedRole);
+  const isSuper = isSuperAccount(resolvedEmail, resolvedRole);
   const localFallback = readLocalCredits(uid, isTester, isSuper);
+
+  const activeProfilePlan: CreditPlan | null =
+    profilePlan && (!profilePlanMonth || profilePlanMonth === monthKey) ? profilePlan : null;
+
+  const hasManualSwitch = hasSessionManualOverride(uid);
+
+  if (isSuper && !hasManualSwitch) {
+    const adminState: UserCreditsState = {
+      uid,
+      monthKey,
+      plan: 'classroom',
+      monthlyLimit: PLAN_LIMITS.classroom.monthlyLimit,
+      creditsUsed: 0,
+    };
+    writeLocalCredits(adminState);
+    setDoc(doc(db, 'users', uid, 'credits', 'monthly'), {
+      ...adminState,
+      updatedAt: serverTimestamp(),
+    }).catch(() => {});
+    return adminState;
+  }
 
   try {
     const creditsRef = doc(db, 'users', uid, 'credits', 'monthly');
     const snap = await getDoc(creditsRef);
     if (snap.exists()) {
       const data = snap.data() as Partial<UserCreditsState>;
-      let plan: CreditPlan =
+      const docPlan: CreditPlan =
         data.plan === 'plus' || data.plan === 'classroom' ? data.plan : 'free';
-      let hasManualSwitch = false;
-      try {
-        hasManualSwitch = Boolean(localStorage.getItem(getManualPlanOverrideKey(uid)));
-      } catch {
-        hasManualSwitch = false;
-      }
-
-      if (isSuper && plan === 'free' && !hasManualSwitch) {
-        plan = 'classroom';
-        const upgraded: UserCreditsState = {
-          uid,
-          monthKey,
-          plan: 'classroom',
-          monthlyLimit: PLAN_LIMITS.classroom.monthlyLimit,
-          creditsUsed: 0,
-        };
-        writeLocalCredits(upgraded);
-        setDoc(creditsRef, {
-          ...upgraded,
-          updatedAt: serverTimestamp(),
-        }).catch(() => {});
-        return upgraded;
-      }
+      const plan: CreditPlan =
+        activeProfilePlan && PLAN_RANK[activeProfilePlan] > PLAN_RANK[docPlan]
+          ? activeProfilePlan
+          : docPlan;
 
       const monthlyLimit = PLAN_LIMITS[plan].monthlyLimit;
       const isSameMonth = data.monthKey === monthKey;
@@ -464,12 +509,37 @@ export async function fetchUserCredits(
       return state;
     }
 
-    await setDoc(creditsRef, {
+    const initialPlan: CreditPlan =
+      activeProfilePlan && PLAN_RANK[activeProfilePlan] > PLAN_RANK[localFallback.plan]
+        ? activeProfilePlan
+        : localFallback.plan;
+    const initialState: UserCreditsState = {
       ...localFallback,
+      plan: initialPlan,
+      monthlyLimit: PLAN_LIMITS[initialPlan].monthlyLimit,
+    };
+
+    writeLocalCredits(initialState);
+    await setDoc(creditsRef, {
+      ...initialState,
       updatedAt: serverTimestamp(),
     });
-    return localFallback;
+    return initialState;
   } catch {
+    if (activeProfilePlan && PLAN_RANK[activeProfilePlan] > PLAN_RANK[localFallback.plan]) {
+      const synced: UserCreditsState = {
+        uid,
+        monthKey,
+        plan: activeProfilePlan,
+        monthlyLimit: PLAN_LIMITS[activeProfilePlan].monthlyLimit,
+        creditsUsed: Math.min(
+          PLAN_LIMITS[activeProfilePlan].monthlyLimit,
+          Math.max(0, localFallback.creditsUsed)
+        ),
+      };
+      writeLocalCredits(synced);
+      return synced;
+    }
     return localFallback;
   }
 }
@@ -477,20 +547,21 @@ export async function fetchUserCredits(
 export async function setTesterPlan(
   uid: string,
   email: string | null | undefined,
-  targetPlan: CreditPlan
+  targetPlan: CreditPlan,
+  role?: string | null
 ): Promise<UserCreditsState> {
-  if (!isTesterAccount(email)) {
-    throw new Error('Plan switching is restricted to authorized tester accounts.');
+  if (!isTesterAccount(email, role)) {
+    throw new Error('Plan switching is restricted to authorized admin/tester accounts.');
   }
 
   try {
-    localStorage.setItem(getManualPlanOverrideKey(uid), targetPlan);
+    sessionStorage.setItem(getManualPlanOverrideKey(uid), targetPlan);
   } catch {
     // ignore
   }
 
-  const isSuper = isSuperAccount(email);
-  const current = await fetchUserCredits(uid, email);
+  const isSuper = isSuperAccount(email, role);
+  const current = await fetchUserCredits(uid, email, role);
   const nextLimit = PLAN_LIMITS[targetPlan].monthlyLimit;
   const next: UserCreditsState = {
     uid,
@@ -518,10 +589,11 @@ export async function setTesterPlan(
 export async function recordCreditUsage(
   uid: string,
   amount: number,
-  email?: string | null
+  email?: string | null,
+  role?: string | null
 ): Promise<UserCreditsState> {
-  const current = await fetchUserCredits(uid, email);
-  if (isSuperAccount(email)) {
+  const current = await fetchUserCredits(uid, email, role);
+  if (isSuperAccount(email, role)) {
     return current;
   }
   const next: UserCreditsState = {

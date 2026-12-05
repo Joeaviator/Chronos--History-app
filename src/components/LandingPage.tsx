@@ -130,7 +130,7 @@ export const LandingPage: React.FC = () => {
                   isLoggingIn && 'opacity-50 cursor-wait'
                 )}
               >
-                {isLoggingIn ? 'Redirecting...' : 'Login using Passport'}
+                {isLoggingIn ? 'Redirecting...' : 'Sign In / Google'}
               </button>
             </>
           )}
@@ -257,7 +257,7 @@ export const LandingPage: React.FC = () => {
                 isLoggingIn && 'opacity-60 cursor-wait'
               )}
             >
-              {isLoggingIn ? 'Redirecting to Passport...' : 'Login using Passport'}
+              {isLoggingIn ? 'Redirecting to Passport...' : 'Sign In / Google'}
             </motion.button>
           </motion.div>
           <motion.p
@@ -477,7 +477,7 @@ export const LandingPage: React.FC = () => {
             />
             <PlanCard
               name="Chronos Plus"
-              price="120 Stars"
+              price="250 Stars"
               highlighted
               features={[
                 '100 custom Studio renders / month',

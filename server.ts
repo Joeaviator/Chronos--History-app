@@ -14,6 +14,7 @@ import {
   handleScholarStudyPack,
   handleVisualizerMetadata,
   handleVisualizerRefine,
+  handleVisualizerGeminiPrompt,
   handleWhatIf,
   PRIMARY_MODEL,
 } from './server/geminiHandler.mjs';
@@ -62,6 +63,10 @@ async function startServer() {
 
   app.post('/api/visualizer/generate', async (req: Request, res: Response) => {
     await handleVisualizerGenerate(req, res);
+  });
+
+  app.post('/api/visualizer/gemini-prompt', async (req: Request, res: Response) => {
+    await handleVisualizerGeminiPrompt(req, res);
   });
 
   app.post('/api/roundtable', async (req: Request, res: Response) => {

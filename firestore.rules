@@ -19,8 +19,15 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+    // Supports both verified standard Firebase Auth logins and server-minted
+    // StarVortex Passport custom-token logins (sign_in_provider == 'custom').
+    function isAuthenticatedUser() {
+      return isSignedIn() && (
+        (('email_verified' in request.auth.token) && request.auth.token.email_verified == true) ||
+        (('firebase' in request.auth.token) &&
+         ('sign_in_provider' in request.auth.token.firebase) &&
+         request.auth.token.firebase.sign_in_provider == 'custom')
+      );
     }
 
     function isOwner(userId) {
@@ -28,7 +35,7 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isVerified() && (
+      return isAuthenticatedUser() && (
         (('email' in request.auth.token) &&
          request.auth.token.email is string &&
          request.auth.token.email.lower() in [
@@ -41,7 +48,7 @@ service cloud.firestore {
     }
 
     function isTester() {
-      return isVerified() &&
+      return isAuthenticatedUser() &&
              ('email' in request.auth.token) &&
              request.auth.token.email is string &&
              request.auth.token.email.lower() in [
@@ -66,7 +73,7 @@ service cloud.firestore {
     }
 
     // ===============================================================
-    // Collection: users
+    // Collection: users (Shared StarVortexAI / GrindOS / Chronos Profile)
     // ===============================================================
 
     match /users/{userId} {
@@ -79,36 +86,47 @@ service cloud.firestore {
         return starBalance(afterData) < starBalance(beforeData) && starBalance(afterData) >= 0;
       }
 
+      function spentAtLeastStars(afterData, beforeData, minStars) {
+        return starBalance(beforeData) >= minStars &&
+               starBalance(afterData) <= starBalance(beforeData) - minStars &&
+               starBalance(afterData) >= 0;
+      }
+
       function isValidUser(data) {
         return data.uid == userId &&
-               data.email is string &&
-               data.email.size() <= 320 &&
-               (!('role' in data) || data.role in ['user', 'admin']) &&
-               (!('createdAt' in data) || data.createdAt is timestamp || data.createdAt == request.time) &&
+               (!('email' in data) || (data.email is string && data.email.size() <= 320)) &&
+               (!('role' in data) || (data.role is string && data.role.size() <= 40)) &&
+               (!('createdAt' in data) || data.createdAt is timestamp || data.createdAt == request.time || data.createdAt is number || (data.createdAt is string && data.createdAt.size() <= 64)) &&
                (!('displayName' in data) || data.displayName == null || (data.displayName is string && data.displayName.size() <= 200)) &&
                (!('photoURL' in data) || data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 1000)) &&
-               (!('lastLogin' in data) || (data.lastLogin is timestamp || data.lastLogin == request.time)) &&
+               (!('lastLogin' in data) || data.lastLogin is timestamp || data.lastLogin == request.time || data.lastLogin is number || (data.lastLogin is string && data.lastLogin.size() <= 64)) &&
                (!('lastSyncApp' in data) || (data.lastSyncApp is string && data.lastSyncApp.size() <= 100)) &&
-               (!('appsUsed' in data) || (data.appsUsed is list && data.appsUsed.size() <= 50)) &&
-               (!('externalXpQueue' in data) || (data.externalXpQueue is list && data.externalXpQueue.size() <= 500)) &&
+               (!('appsUsed' in data) || (data.appsUsed is list && data.appsUsed.size() <= 50 && (data.appsUsed.size() == 0 || data.appsUsed[0] is string))) &&
+               (!('externalXpQueue' in data) || (data.externalXpQueue is list && data.externalXpQueue.size() <= 500 && (data.externalXpQueue.size() == 0 || data.externalXpQueue[0] is map))) &&
                (!('stars' in data) || (data.stars is number && data.stars >= 0)) &&
                (!('Stars' in data) || (data.Stars is number && data.Stars >= 0)) &&
                (!('chronosBonusCredits' in data) || (data.chronosBonusCredits is number && data.chronosBonusCredits >= 0 && data.chronosBonusCredits <= 10000)) &&
                (!('chronosXpBoosts' in data) || (data.chronosXpBoosts is number && data.chronosXpBoosts >= 0 && data.chronosXpBoosts <= 500)) &&
-               (!('chronosPurchases' in data) || (data.chronosPurchases is list && data.chronosPurchases.size() <= 500));
+               (!('chronosPlan' in data) || data.chronosPlan in ['free', 'plus', 'classroom']) &&
+               (!('chronosPlanMonth' in data) || (data.chronosPlanMonth is string && data.chronosPlanMonth.size() == 7 && data.chronosPlanMonth.matches('^[0-9]{4}-[0-9]{2}$'))) &&
+               (!('chronosPlanLimit' in data) || (data.chronosPlanLimit is number && data.chronosPlanLimit >= 5 && data.chronosPlanLimit <= 500)) &&
+               (!('chronosPurchases' in data) || (data.chronosPurchases is list && data.chronosPurchases.size() <= 500 && (data.chronosPurchases.size() == 0 || data.chronosPurchases[0] is map)));
       }
 
-      allow read: if isOwner(userId) || isAdmin();
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if false;
 
-      allow create: if isVerified() && isOwner(userId) &&
+      allow create: if isAuthenticatedUser() && isOwner(userId) &&
                     isValidUser(incoming()) &&
-                    incoming().role == 'user' &&
+                    (!('role' in incoming()) || incoming().role == 'user') &&
+                    (!('createdAt' in incoming()) || incoming().createdAt == request.time) &&
                     (!('stars' in incoming()) || incoming().stars == 0) &&
                     (!('Stars' in incoming()) || incoming().Stars == 0) &&
                     (!('chronosBonusCredits' in incoming()) || incoming().chronosBonusCredits == 0) &&
-                    (!('chronosXpBoosts' in incoming()) || incoming().chronosXpBoosts == 0);
+                    (!('chronosXpBoosts' in incoming()) || incoming().chronosXpBoosts == 0) &&
+                    (!('chronosPlan' in incoming()) || incoming().chronosPlan == 'free');
 
-      allow update: if isVerified() && isOwner(userId) &&
+      allow update: if isAuthenticatedUser() && isOwner(userId) &&
                     isValidUser(incoming()) &&
                     ((!('role' in existing()) && (!('role' in incoming()) || incoming().role == 'user')) || incoming().role == existing().role) &&
                     (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
@@ -120,6 +138,12 @@ service cloud.firestore {
                     (
                       (!('chronosXpBoosts' in incoming()) || incoming().chronosXpBoosts <= (('chronosXpBoosts' in existing()) ? existing().chronosXpBoosts : 0)) ||
                       spentStars(incoming(), existing())
+                    ) &&
+                    (
+                      (!('chronosPlan' in incoming()) || incoming().chronosPlan == (('chronosPlan' in existing()) ? existing().chronosPlan : 'free')) ||
+                      isTester() ||
+                      (incoming().chronosPlan == 'plus' && spentAtLeastStars(incoming(), existing(), 250)) ||
+                      (incoming().chronosPlan == 'classroom' && spentAtLeastStars(incoming(), existing(), 300))
                     );
 
       allow update, delete: if isAdmin();
@@ -132,16 +156,19 @@ service cloud.firestore {
           return data.uid == userId &&
                  data.unlockedEras is list &&
                  data.unlockedEras.size() <= 50 &&
+                 (data.unlockedEras.size() == 0 || data.unlockedEras[0] is string) &&
                  data.completedMissions is list &&
                  data.completedMissions.size() <= 100 &&
+                 (data.completedMissions.size() == 0 || data.completedMissions[0] is string) &&
                  data.collectedArtifacts is list &&
                  data.collectedArtifacts.size() <= 100 &&
+                 (data.collectedArtifacts.size() == 0 || data.collectedArtifacts[0] is string) &&
                  data.totalPoints is number &&
                  data.totalPoints >= 0;
         }
 
         allow read: if isOwner(userId) || isAdmin();
-        allow create, update: if isOwner(userId) && isValidProgress(incoming());
+        allow create, update: if isAuthenticatedUser() && isOwner(userId) && isValidProgress(incoming());
         allow delete: if isAdmin();
       }
 
@@ -170,11 +197,11 @@ service cloud.firestore {
 
         allow get: if (isOwner(userId) || isAdmin()) && isValidId(sceneId);
         allow list: if isOwner(userId) || isAdmin();
-        allow create: if isOwner(userId) &&
+        allow create: if isAuthenticatedUser() && isOwner(userId) &&
                       isValidId(sceneId) &&
                       isValidSavedScene(incoming()) &&
                       incoming().createdAt == request.time;
-        allow update: if isOwner(userId) &&
+        allow update: if isAuthenticatedUser() && isOwner(userId) &&
                       isValidId(sceneId) &&
                       isValidSavedScene(incoming()) &&
                       incoming().uid == existing().uid &&
@@ -203,7 +230,7 @@ service cloud.firestore {
         }
 
         function requiredPlanStars(planName) {
-          return planName == 'plus' ? 120 : (planName == 'classroom' ? 300 : 0);
+          return planName == 'plus' ? 250 : (planName == 'classroom' ? 300 : 0);
         }
 
         function isStarPurchase(targetPlan) {
@@ -219,7 +246,7 @@ service cloud.firestore {
                       incoming().updatedAt == request.time &&
                       (
                         isAdmin() ||
-                        (isOwner(userId) && (isTester() || isStarPurchase(incoming().plan) || (incoming().plan == 'free' && incoming().monthlyLimit == 5)))
+                        (isAuthenticatedUser() && isOwner(userId) && (isTester() || isStarPurchase(incoming().plan) || (incoming().plan == 'free' && incoming().monthlyLimit == 5)))
                       );
         allow update: if isValidCredits(incoming()) &&
                       incoming().updatedAt == request.time &&
@@ -227,7 +254,7 @@ service cloud.firestore {
                       (
                         isAdmin() ||
                         (
-                          isOwner(userId) && (
+                          isAuthenticatedUser() && isOwner(userId) && (
                             isTester() ||
                             isStarPurchase(incoming().plan) ||
                             (
@@ -267,12 +294,12 @@ service cloud.firestore {
 
       allow get: if isValidId(sceneId);
       allow list: if true;
-      allow create: if isSignedIn() &&
+      allow create: if isAuthenticatedUser() &&
                     isValidId(sceneId) &&
                     isValidAtlasScene(incoming()) &&
                     incoming().createdBy == request.auth.uid &&
                     incoming().createdAt == request.time;
-      allow update: if isSignedIn() &&
+      allow update: if isAuthenticatedUser() &&
                     isValidId(sceneId) &&
                     isValidAtlasScene(incoming()) &&
                     (existing().createdBy == request.auth.uid || isAdmin()) &&
@@ -280,7 +307,7 @@ service cloud.firestore {
                     incoming().id == existing().id &&
                     incoming().createdAt == existing().createdAt &&
                     incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'context', 'hotspots']);
-      allow delete: if isSignedIn() &&
+      allow delete: if isAuthenticatedUser() &&
                     isValidId(sceneId) &&
                     (existing().createdBy == request.auth.uid || isAdmin());
     }

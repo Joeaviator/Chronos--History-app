@@ -18,10 +18,13 @@ export const CHRONOS_APP_ID = 'Chronos';
 export const PASSPORT_BASE_URL = 'https://passport.starvortexai.com/starvortex-login';
 export const STARVORTEX_MAINFRAME_URL = 'https://starvortexai.com';
 export const GRINDOS_XP_EVENT = 'chronos:grindos-xp';
+export const GRINDOS_XP_ERROR_EVENT = 'chronos:grindos-xp-error';
 const LOCAL_PROGRESS_KEY = 'chronos_local_progress';
 
 let cachedUserEmail: string | null = null;
 let cachedUserUid: string | null = null;
+let confirmedDocUid: string | null = null;
+let lastXpTimestamp = 0;
 
 export interface GrindOSXpInput {
   category: 'knowledge' | 'skill' | 'relationships' | 'creation' | 'discipline';
@@ -38,6 +41,11 @@ export interface GrindOSXpEventDetail {
   shards: number;
   label: string;
   createdAt: number;
+}
+
+export interface GrindOSXpErrorDetail {
+  label: string;
+  message: string;
 }
 
 export interface LocalChronosProgress {
@@ -105,18 +113,27 @@ export const syncEcosystemUser = async (user: User, appName: string = CHRONOS_AP
       cachedUserUid = user.uid;
       cachedUserEmail = resolvedEmail;
     }
-    const resolvedDisplayName = user.displayName ?? (typeof existingData?.displayName === 'string' ? existingData.displayName : null);
-    const resolvedPhotoURL = user.photoURL ?? (typeof existingData?.photoURL === 'string' ? existingData.photoURL : null);
+    const resolvedDisplayName =
+      user.displayName ?? (typeof existingData?.displayName === 'string' ? existingData.displayName : null);
+    const resolvedPhotoURL =
+      user.photoURL ?? (typeof existingData?.photoURL === 'string' ? existingData.photoURL : null);
 
     const payload: Record<string, unknown> = {
       uid: user.uid,
-      email: resolvedEmail,
-      displayName: resolvedDisplayName,
-      photoURL: resolvedPhotoURL,
       lastLogin: serverTimestamp(),
       lastSyncApp: appName,
       appsUsed: arrayUnion(appName),
     };
+
+    if (resolvedEmail || !existingData) {
+      payload.email = resolvedEmail;
+    }
+    if (resolvedDisplayName !== null) {
+      payload.displayName = resolvedDisplayName;
+    }
+    if (resolvedPhotoURL !== null) {
+      payload.photoURL = resolvedPhotoURL;
+    }
 
     if (!existingData) {
       payload.createdAt = serverTimestamp();
@@ -124,6 +141,7 @@ export const syncEcosystemUser = async (user: User, appName: string = CHRONOS_AP
     }
 
     await setDoc(docRef, payload, { merge: true });
+    confirmedDocUid = user.uid;
   } catch (error) {
     console.error('Ecosystem Sync Failed:', error);
     handleFirestoreError(error, OperationType.WRITE, docPath);
@@ -144,7 +162,8 @@ export const grantGrindOSXp = async ({
     typeof shards === 'number' && Number.isFinite(shards)
       ? Math.max(0, Math.round(shards))
       : Math.max(1, Math.round(cleanXp / 6));
-  const now = Date.now();
+  const now = Math.max(Date.now(), lastXpTimestamp + 1);
+  lastXpTimestamp = now;
   const entry: GrindOSXpEventDetail = {
     id: `chronos_${now}`,
     sourceApp: CHRONOS_APP_ID,
@@ -159,15 +178,20 @@ export const grantGrindOSXp = async ({
   const docRef = doc(db, 'users', user.uid);
   let resolvedEmail =
     user.email || (cachedUserUid === user.uid ? cachedUserEmail : null) || null;
+  let docExists = confirmedDocUid === user.uid;
 
-  if (!resolvedEmail) {
+  if (!resolvedEmail || !docExists) {
     try {
-      const existingSnap = await getDoc(docRef);
-      const existingEmail = existingSnap.data()?.email;
-      if (typeof existingEmail === 'string' && existingEmail.trim()) {
-        resolvedEmail = existingEmail.trim();
-        cachedUserUid = user.uid;
-        cachedUserEmail = resolvedEmail;
+      const existingSnap = await getDocFromServer(docRef).catch(() => getDoc(docRef));
+      if (existingSnap.exists()) {
+        docExists = true;
+        confirmedDocUid = user.uid;
+        const existingEmail = existingSnap.data()?.email;
+        if (typeof existingEmail === 'string' && existingEmail.trim()) {
+          resolvedEmail = existingEmail.trim();
+          cachedUserUid = user.uid;
+          cachedUserEmail = resolvedEmail;
+        }
       }
     } catch {
       // ignore fallback read errors
@@ -176,14 +200,26 @@ export const grantGrindOSXp = async ({
 
   const payload: Record<string, unknown> = {
     uid: user.uid,
-    email: resolvedEmail || '',
     appsUsed: arrayUnion(CHRONOS_APP_ID),
     lastSyncApp: CHRONOS_APP_ID,
     externalXpQueue: arrayUnion(entry),
   };
 
+  if (resolvedEmail) {
+    payload.email = resolvedEmail;
+  } else if (!docExists) {
+    payload.email = '';
+  }
+
+  if (!docExists) {
+    payload.createdAt = serverTimestamp();
+    payload.lastLogin = serverTimestamp();
+    payload.role = 'user';
+  }
+
   try {
     await setDoc(docRef, payload, { merge: true });
+    confirmedDocUid = user.uid;
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent<GrindOSXpEventDetail>(GRINDOS_XP_EVENT, { detail: entry })
@@ -192,6 +228,19 @@ export const grantGrindOSXp = async ({
     return true;
   } catch (error) {
     console.error('GrindOS XP Bridge Sync Failed:', error);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent<GrindOSXpErrorDetail>(GRINDOS_XP_ERROR_EVENT, {
+          detail: {
+            label,
+            message:
+              error instanceof Error
+                ? error.message
+                : 'Unable to sync XP to GrindOS right now.',
+          },
+        })
+      );
+    }
     handleFirestoreError(error, OperationType.WRITE, docPath);
     return false;
   }
@@ -210,6 +259,10 @@ export const syncChronosProgressOnLogin = async (uid: string) => {
 
     const exists = docSnap.exists();
     const existing = exists ? (docSnap.data() as Partial<UserProgress>) : null;
+    const offlinePoints =
+      localProgress?.totalPoints && localProgress.totalPoints > 0
+        ? Math.round(localProgress.totalPoints)
+        : 0;
 
     if (!exists) {
       const initialData: UserProgress = {
@@ -227,6 +280,13 @@ export const syncChronosProgressOnLogin = async (uid: string) => {
       };
       await setDoc(progressRef, initialData, { merge: true });
       if (localProgress) clearLocalProgress();
+      if (offlinePoints > 0) {
+        grantGrindOSXp({
+          category: 'knowledge',
+          baseXp: offlinePoints,
+          label: 'Synced Pre-Login Chronos Progress',
+        }).catch(() => {});
+      }
       return;
     }
 
@@ -261,6 +321,13 @@ export const syncChronosProgressOnLogin = async (uid: string) => {
 
       await setDoc(progressRef, updatePayload, { merge: true });
       clearLocalProgress();
+      if (offlinePoints > 0) {
+        grantGrindOSXp({
+          category: 'knowledge',
+          baseXp: offlinePoints,
+          label: 'Synced Pre-Login Chronos Progress',
+        }).catch(() => {});
+      }
     }
   } catch (error) {
     console.error('Chronos Progress Sync Failed:', error);

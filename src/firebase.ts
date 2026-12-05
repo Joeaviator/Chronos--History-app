@@ -5,6 +5,8 @@ import {
   signInWithPopup,
   signInWithRedirect,
   signInWithCustomToken,
+  signInWithEmailAndPassword,
+  sendPasswordResetEmail,
   getRedirectResult,
   setPersistence,
   browserLocalPersistence,
@@ -38,7 +40,7 @@ const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 export const db = initializeFirestore(
   app,
   {
-    experimentalAutoDetectLongPolling: true,
+    experimentalForceLongPolling: true,
   },
   firebaseConfig.firestoreDatabaseId
 );
@@ -132,6 +134,8 @@ export {
   signInWithPopup,
   signInWithRedirect,
   signInWithCustomToken,
+  signInWithEmailAndPassword,
+  sendPasswordResetEmail,
   getRedirectResult,
   setPersistence,
   browserLocalPersistence,
