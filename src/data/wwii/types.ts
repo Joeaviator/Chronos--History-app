@@ -158,7 +158,13 @@ export interface WwiiEquipmentComponent {
   name: string;
   role: string;
   detail: string;
-  /** Relative 3D anchor coordinates for interactive marker & raycast focus */
+  /** Technical engineering documentation distinct from the accessible museum summary */
+  technicalNote?: string;
+  /** Semantic zone for synchronized 2D engineering schematic highlight */
+  diagramZone?: 'cockpit' | 'fuselage' | 'wings' | 'nacelles' | 'propellers' | 'tail' | 'gear';
+  /** Substrings matching actual named nodes inside the loaded GLB scene graph */
+  meshKeywords?: string[];
+  /** Relative 3D anchor coordinates fallback */
   anchor3D: [number, number, number];
 }
 
@@ -187,6 +193,10 @@ export interface WwiiEquipment {
   plateId: WwiiArchivalPlateId;
   /** 3D geometry profile key for distinct silhouette rendering */
   geometryProfile: string;
+  /** Hosted glTF/GLB binary model path for museum-grade CAD display */
+  glbPath?: string;
+  /** Model source and open-source license attribution */
+  attribution?: string;
   specs: {
     label: string;
     value: string;

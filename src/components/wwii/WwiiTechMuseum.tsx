@@ -11,6 +11,11 @@ import {
   AlertTriangle,
   Wrench,
   Columns2,
+  Focus,
+  ChevronDown,
+  ChevronUp,
+  FileText,
+  Cpu,
 } from 'lucide-react';
 import { useApp } from '../Layout';
 import { cn } from '../../lib/utils';
@@ -21,9 +26,13 @@ import {
 } from '../../data/wwii/equipment';
 import { WWII_ARCHIVAL_PLATES } from '../../data/wwii/archivalAssets';
 import { WwiiEquipment, WwiiEquipmentCategory, WwiiPaintScheme } from '../../data/wwii/types';
+import { AircraftDiagramSvg } from './AircraftDiagramSvg';
 
 const LazyTech3DViewer = lazy(() =>
   import('./WwiiTech3DViewer').then((m) => ({ default: m.WwiiTech3DViewer }))
+);
+const LazyAircraft3DViewer = lazy(() =>
+  import('./WwiiAircraft3DViewer').then((m) => ({ default: m.WwiiAircraft3DViewer }))
 );
 
 interface WwiiTechMuseumProps {
@@ -74,8 +83,10 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
   const [countryFilter, setCountryFilter] = useState<string>('ALL');
   const [selectedId, setSelectedId] = useState<string>(initialItem.id);
   const [selectedComponentId, setSelectedComponentId] = useState<string | null>(
-    initialItem.components[0]?.id || null
+    initialItem.category === 'aircraft' ? null : initialItem.components[0]?.id || null
   );
+  const [focusRequestTick, setFocusRequestTick] = useState<number>(0);
+  const [catalogExpandedMobile, setCatalogExpandedMobile] = useState<boolean>(false);
   const [activePaint, setActivePaint] = useState<WwiiPaintScheme>(initialItem.paintSchemes[0]);
   const [compareMode, setCompareMode] = useState(false);
   const [compareTargetId, setCompareTargetId] = useState<string>('');
@@ -89,7 +100,8 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
       setTab(found.category);
       setCountryFilter('ALL');
       setSelectedId(found.id);
-      setSelectedComponentId(found.components[0]?.id || null);
+      setSelectedComponentId(found.category === 'aircraft' ? null : found.components[0]?.id || null);
+      setFocusRequestTick(0);
       setActivePaint(found.paintSchemes[0]);
     }
   }, [initialEquipmentId]);
@@ -121,8 +133,17 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
 
   const handleSelectItem = (item: WwiiEquipment) => {
     setSelectedId(item.id);
-    setSelectedComponentId(item.components[0]?.id || null);
+    setSelectedComponentId(item.category === 'aircraft' ? null : item.components[0]?.id || null);
+    setFocusRequestTick(0);
     setActivePaint(item.paintSchemes[0]);
+    setCatalogExpandedMobile(false);
+  };
+
+  const handleSelectComponent = (componentId: string | null, focusCamera = false) => {
+    setSelectedComponentId(componentId);
+    if (focusCamera && componentId) {
+      setFocusRequestTick((t) => t + 1);
+    }
   };
 
   const handleTabSwitch = (nextTab: WwiiEquipmentCategory | 'tech-explained') => {
@@ -312,144 +333,260 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
         </div>
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-          {/* Left Rail: Filter + Vehicle Selector */}
-          <div className="xl:col-span-4 space-y-4">
+          {/* Left Rail: Collapsible on Mobile/Tablet, Compact Gallery Index on Desktop */}
+          <div className="xl:col-span-3 space-y-4">
             <div
               className={cn(
                 'p-4 rounded-2xl border space-y-3',
                 isDark ? 'bg-slate-900/75 border-slate-800' : 'bg-[#211911]/90 border-amber-900/40'
               )}
             >
-              <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70">
-                Filter by Nation
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {countries.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setCountryFilter(c)}
-                    className={cn(
-                      'px-2.5 py-1 rounded text-xs font-semibold border cursor-pointer',
-                      countryFilter === c
-                        ? 'bg-amber-500 text-stone-950 border-amber-300'
-                        : 'border-slate-700 opacity-80 hover:opacity-100'
-                    )}
-                  >
-                    {c === 'ALL' ? 'All Powers' : c}
-                  </button>
-                ))}
+              <div className="flex items-center justify-between gap-2 xl:hidden">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 block">
+                    Selected Exhibit
+                  </span>
+                  <span className="text-sm font-black">{activeItem.name}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCatalogExpandedMobile((v) => !v)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  {catalogExpandedMobile ? 'Hide Exhibits' : 'Switch Exhibit'}
+                  {catalogExpandedMobile ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                </button>
               </div>
 
-              <div className="space-y-1.5 max-h-[540px] overflow-y-auto pr-1 pt-2">
-                {categoryItems.length === 0 ? (
-                  <p className="text-xs opacity-70 py-4 text-center">
-                    No exhibits from {countryFilter} in this wing. Try &ldquo;All Powers&rdquo;.
-                  </p>
-                ) : (
-                  categoryItems.map((item) => {
-                    const selected = item.id === activeItem.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => handleSelectItem(item)}
-                        className={cn(
-                          'w-full text-left p-3 rounded-xl border transition-all cursor-pointer',
-                          selected
-                            ? isDark
-                              ? 'bg-cyan-950/60 border-cyan-400'
-                              : 'bg-amber-950/60 border-amber-400'
-                            : 'bg-black/25 border-white/10 hover:border-white/30'
-                        )}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-sm">{item.name}</span>
-                          <span className="text-[11px] font-mono opacity-75">{item.firstAppearance}</span>
-                        </div>
-                        <p className="text-xs opacity-75 mt-0.5">
-                          {item.country} · {item.subType}
-                        </p>
-                      </button>
-                    );
-                  })
-                )}
+              <div className={cn('space-y-3', catalogExpandedMobile ? 'block' : 'hidden xl:block')}>
+                <label className="block text-[11px] font-bold uppercase tracking-wider opacity-70">
+                  Filter by Nation
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {countries.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setCountryFilter(c)}
+                      className={cn(
+                        'px-2.5 py-1 rounded text-xs font-semibold border cursor-pointer',
+                        countryFilter === c
+                          ? 'bg-amber-500 text-stone-950 border-amber-300'
+                          : 'border-slate-700 opacity-80 hover:opacity-100'
+                      )}
+                    >
+                      {c === 'ALL' ? 'All Powers' : c}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="space-y-1.5 max-h-[560px] overflow-y-auto pr-1 pt-2">
+                  {categoryItems.length === 0 ? (
+                    <p className="text-xs opacity-70 py-4 text-center">
+                      No exhibits from {countryFilter} in this wing. Try &ldquo;All Powers&rdquo;.
+                    </p>
+                  ) : (
+                    categoryItems.map((item) => {
+                      const selected = item.id === activeItem.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleSelectItem(item)}
+                          className={cn(
+                            'w-full text-left p-3 rounded-xl border transition-all cursor-pointer',
+                            selected
+                              ? isDark
+                                ? 'bg-cyan-950/60 border-cyan-400'
+                                : 'bg-amber-950/60 border-amber-400'
+                              : 'bg-black/25 border-white/10 hover:border-white/30'
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-sm">{item.name}</span>
+                            <span className="text-[11px] font-mono opacity-75">
+                              {item.category === 'aircraft' && !item.glbPath
+                                ? '2D Schematic'
+                                : item.firstAppearance.split('·')[0].trim()}
+                            </span>
+                          </div>
+                          <p className="text-xs opacity-75 mt-0.5">
+                            {item.country} · {item.subType}
+                          </p>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Right Stage: Single WebGL 3D Viewer + Full Exhibit Dossier + Comparison */}
-          <div className="xl:col-span-8 space-y-6">
+          {/* Right Stage: Spacious 3D Viewer + Component Explorer + Full Dossier */}
+          <div className="xl:col-span-9 space-y-6">
             <Suspense
               fallback={
-                <div className="h-[460px] rounded-2xl border border-slate-800 bg-slate-950 flex items-center justify-center text-xs tracking-widest uppercase">
-                  Initializing 3D Engineering Stage...
+                <div className="h-[470px] sm:h-[540px] rounded-2xl border border-slate-800 bg-slate-950 flex items-center justify-center text-xs tracking-widest uppercase">
+                  Initializing 3D Museum Viewport...
                 </div>
               }
             >
-              <LazyTech3DViewer
-                equipment={activeItem}
-                selectedComponentId={selectedComponentId}
-                onSelectComponent={setSelectedComponentId}
-                activePaintScheme={activePaint}
-                onSelectPaintScheme={setActivePaint}
-                isDarkTheme={isDark}
-              />
+              {activeItem.category === 'aircraft' ? (
+                <LazyAircraft3DViewer
+                  equipment={activeItem}
+                  selectedComponentId={selectedComponentId}
+                  onSelectComponent={handleSelectComponent}
+                  focusRequestTick={focusRequestTick}
+                  isDarkTheme={isDark}
+                />
+              ) : (
+                <LazyTech3DViewer
+                  equipment={activeItem}
+                  selectedComponentId={selectedComponentId}
+                  onSelectComponent={setSelectedComponentId}
+                  activePaintScheme={activePaint}
+                  onSelectPaintScheme={setActivePaint}
+                  isDarkTheme={isDark}
+                />
+              )}
             </Suspense>
 
-            {/* Component Inspector Strip */}
+            {/* Rebuilt Component Explorer */}
             <div
               className={cn(
-                'p-4 rounded-2xl border',
+                'p-5 rounded-2xl border space-y-4',
                 isDark ? 'bg-slate-900/75 border-slate-800' : 'bg-[#211911]/90 border-amber-900/40'
               )}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <h3 className="text-xs font-bold uppercase tracking-wider opacity-80 flex items-center gap-1.5">
-                  <Wrench size={13} /> Inspect Assemblies & Sub-Systems
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setCompareMode((v) => !v)}
-                  className={cn(
-                    'px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center gap-1.5 cursor-pointer',
-                    compareMode
-                      ? 'bg-sky-500/20 border-sky-400 text-sky-200'
-                      : 'border-slate-700 hover:border-slate-500'
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider opacity-80 flex items-center gap-1.5">
+                    <Wrench size={13} />
+                    {activeItem.category === 'aircraft'
+                      ? 'Aircraft Component Explorer & Blueprint'
+                      : 'Inspect Assemblies & Sub-Systems'}
+                  </h3>
+                  {activeItem.category === 'aircraft' && (
+                    <p className="text-xs opacity-70 mt-0.5">
+                      Select any structural assembly to highlight it on the 3D airframe, inspect a close-up, and view its orthographic schematic zone.
+                    </p>
                   )}
-                >
-                  <Columns2 size={13} />
-                  {compareMode ? 'Close Side-by-Side Comparison' : 'Compare Side-by-Side'}
-                </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeItem.category === 'aircraft' && selectedComponentId && (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectComponent(null, false)}
+                      className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 hover:border-slate-500 cursor-pointer"
+                    >
+                      Clear Highlight
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setCompareMode((v) => !v)}
+                    className={cn(
+                      'px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center gap-1.5 cursor-pointer',
+                      compareMode
+                        ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+                        : 'border-slate-700 hover:border-slate-500'
+                    )}
+                  >
+                    <Columns2 size={13} />
+                    {compareMode ? 'Close Side-by-Side Comparison' : 'Compare Side-by-Side'}
+                  </button>
+                </div>
               </div>
 
               <div className="flex flex-wrap gap-2">
-                {activeItem.components.map((comp, idx) => (
-                  <button
-                    key={comp.id}
-                    type="button"
-                    onClick={() => setSelectedComponentId(comp.id)}
-                    className={cn(
-                      'px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer',
-                      activeComponent?.id === comp.id
-                        ? 'bg-amber-500 text-stone-950 border-amber-300'
-                        : 'border-slate-700 hover:border-slate-500 opacity-85'
-                    )}
-                  >
-                    {idx + 1}. {comp.name}
-                  </button>
-                ))}
+                {activeItem.components.map((comp, idx) => {
+                  const isHighlighted =
+                    activeItem.category === 'aircraft'
+                      ? selectedComponentId === comp.id
+                      : activeComponent?.id === comp.id;
+                  return (
+                    <button
+                      key={comp.id}
+                      type="button"
+                      onClick={() => handleSelectComponent(comp.id, activeItem.category === 'aircraft')}
+                      className={cn(
+                        'px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors',
+                        isHighlighted
+                          ? 'bg-amber-500 text-stone-950 border-amber-300'
+                          : 'border-slate-700 hover:border-slate-400 opacity-85'
+                      )}
+                    >
+                      {idx + 1}. {comp.name}
+                    </button>
+                  );
+                })}
               </div>
 
-              {activeComponent && (
-                <div className="mt-3 p-3.5 rounded-xl bg-black/30 border border-white/10">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-bold text-sm text-amber-300">{activeComponent.name}</span>
-                    <span className="text-xs font-mono opacity-75">{activeComponent.role}</span>
+              {activeComponent &&
+                (activeItem.category === 'aircraft' ? (
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start pt-1">
+                    <div className="lg:col-span-6 p-4 rounded-xl bg-black/35 border border-white/10 space-y-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <span className="text-[10px] font-mono uppercase tracking-wider text-cyan-300 block">
+                            {activeComponent.role}
+                          </span>
+                          <h4 className="font-black text-base text-amber-300">
+                            {activeComponent.name}
+                          </h4>
+                        </div>
+                        {activeItem.glbPath && (
+                          <button
+                            type="button"
+                            onClick={() => handleSelectComponent(activeComponent.id, true)}
+                            className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/60 text-amber-200 hover:bg-amber-500/25 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <Focus size={12} /> Focus Close-Up
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 space-y-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1">
+                          <FileText size={11} /> Museum Overview (Plain Explanation)
+                        </span>
+                        <p className="text-xs opacity-90 leading-relaxed">{activeComponent.detail}</p>
+                      </div>
+
+                      {activeComponent.technicalNote && (
+                        <div className="p-3 rounded-lg bg-sky-950/30 border border-sky-800/50 space-y-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-sky-300 flex items-center gap-1">
+                            <Cpu size={11} /> Technical &amp; Engineering Documentation
+                          </span>
+                          <p className="text-xs opacity-85 leading-relaxed font-mono">
+                            {activeComponent.technicalNote}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="lg:col-span-6">
+                      <AircraftDiagramSvg
+                        equipment={activeItem}
+                        activeZone={activeComponent.diagramZone}
+                        onSelectZone={(zone) => {
+                          const matched = activeItem.components.find(
+                            (c) => c.diagramZone === zone
+                          );
+                          if (matched) handleSelectComponent(matched.id, true);
+                        }}
+                      />
+                    </div>
                   </div>
-                  <p className="text-xs opacity-90 mt-1.5 leading-relaxed">{activeComponent.detail}</p>
-                </div>
-              )}
+                ) : (
+                  <div className="mt-3 p-3.5 rounded-xl bg-black/30 border border-white/10">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-sm text-amber-300">{activeComponent.name}</span>
+                      <span className="text-xs font-mono opacity-75">{activeComponent.role}</span>
+                    </div>
+                    <p className="text-xs opacity-90 mt-1.5 leading-relaxed">{activeComponent.detail}</p>
+                  </div>
+                ))}
             </div>
 
             {/* Side-by-Side Comparison Matrix */}
