@@ -329,11 +329,13 @@ export function incrementGuestUsage(field: 'chatCount' | 'visualizerCount'): Gue
 export const TESTER_EMAILS = [
   'incognitoa350900ulr@gmail.com',
   'jayvenkatesanmeenakshi@gmail.com',
+  'jayjayvenkatesanmeenakshi@gmail.com',
   'joshuakar.aviator@gmail.com',
 ] as const;
 
 export const SUPER_EMAILS = [
   'incognitoa350900ulr@gmail.com',
+  'jayjayvenkatesanmeenakshi@gmail.com',
   'joshuakar.aviator@gmail.com',
 ] as const;
 

@@ -14,6 +14,7 @@ export const MODE_TO_ROUTE: Record<AppMode, string> = {
   whatif: '/what-if',
   scholar: '/scholar',
   shop: '/shop',
+  wwii: '/wwii',
 };
 
 export const MODE_TITLES: Record<AppMode, string> = {
@@ -27,6 +28,7 @@ export const MODE_TITLES: Record<AppMode, string> = {
   whatif: 'What-If Simulator — Chronos',
   scholar: 'ChronoLab 3D Studio PRO — Chronos',
   shop: 'Star Shop — Chronos',
+  wwii: 'World War II (1939–1945) — Chronos',
 };
 
 const ROUTE_ALIASES: Record<string, AppMode> = {
@@ -54,6 +56,10 @@ const ROUTE_ALIASES: Record<string, AppMode> = {
   '/shop': 'shop',
   '/store': 'shop',
   '/stars': 'shop',
+  '/wwii': 'wwii',
+  '/ww2': 'wwii',
+  '/world-war-ii': 'wwii',
+  '/world-war-2': 'wwii',
 };
 
 export function normalizePathname(pathname: string): string {

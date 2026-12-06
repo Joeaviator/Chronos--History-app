@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useApp } from './Layout';
 import { cn } from '../lib/utils';
-import { Clock, MessageSquare, Sparkles, Eye, Target, GitBranch, Star, GraduationCap } from 'lucide-react';
+import { Clock, MessageSquare, Sparkles, Eye, Target, GitBranch, Star, GraduationCap, Compass } from 'lucide-react';
 
 const PARADOX_FACTS = [
   'TIME PARADOX: Cleopatra lived closer in time to the iPhone than to the building of the Great Pyramid!',
@@ -259,6 +259,13 @@ export const Home: React.FC = () => {
             desc="Take 3D Virtual Tours & split open the Colosseum, Aqueduct & Taj Mahal, command Roman formations, plus AI decks (Pro)."
             onClick={() => setMode('scholar')}
             icon={<GraduationCap size={28} />}
+          />
+          <ModeCard
+            index={6}
+            title="World War II Archive"
+            desc="Explore the 1939–1945 interactive world map, 29 battle monographs, 3D trenches & bunkers, 32 historical aircraft, ships & tanks."
+            onClick={() => setMode('wwii')}
+            icon={<Compass size={28} />}
           />
         </div>
 

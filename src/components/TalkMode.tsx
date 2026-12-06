@@ -125,7 +125,16 @@ function loadStoredConversations(storageKey: string): Record<string, ChatMessage
 }
 
 export const TalkMode: React.FC = () => {
-  const { theme, user, login, hasProAccess, setMode, setPreferredStudyContext } = useApp();
+  const {
+    theme,
+    user,
+    login,
+    hasProAccess,
+    setMode,
+    setPreferredStudyContext,
+    preferredFigureId,
+    setPreferredFigureId,
+  } = useApp();
   const isSignedIn = Boolean(user?.uid);
   const storageKey = user?.uid ? `chronos_comm_history_${user.uid}` : null;
   const activeFigureStorageKey = user?.uid ? `chronos_active_figure_${user.uid}` : null;
@@ -196,6 +205,17 @@ export const TalkMode: React.FC = () => {
       // ignore
     }
   }, [storageKey, activeFigureStorageKey]);
+
+  // Honor cross-navigation from WWII Historical Figures or Study Hub
+  useEffect(() => {
+    if (!preferredFigureId) return;
+    if (HISTORICAL_FIGURES.some((f) => f.id === preferredFigureId)) {
+      setCommTab('solo');
+      setActiveFigureId(preferredFigureId);
+      setIsSelectionOpen(false);
+    }
+    setPreferredFigureId(null);
+  }, [preferredFigureId, setPreferredFigureId]);
 
   // Persist active figure only for signed-in users
   useEffect(() => {
@@ -1096,6 +1116,23 @@ export const TalkMode: React.FC = () => {
             )}
           </div>
         </div>
+
+        {activeFigure?.systemPrompt.startsWith('HISTORICAL_SERIOUS_TONE:') && (
+          <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 py-2 rounded-xl border border-amber-500/35 bg-amber-950/40 text-amber-100 text-xs">
+            <div className="flex items-center gap-2">
+              <AlertTriangle size={14} className="text-amber-400 shrink-0" />
+              <span>
+                <strong>Fictional AI Educational Reconstruction:</strong> Responses reflect historical context for study purposes only and are not genuine archival quotations.
+              </span>
+            </div>
+            <button
+              onClick={() => setMode('wwii')}
+              className="px-2.5 py-1 rounded-lg border border-amber-400/35 bg-amber-500/15 hover:bg-amber-500/25 text-[11px] font-bold uppercase tracking-wider text-amber-200 transition-colors"
+            >
+              Return to WWII Archive
+            </button>
+          </div>
+        )}
 
         <div
           ref={scrollRef}

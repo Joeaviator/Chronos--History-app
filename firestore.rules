@@ -40,6 +40,7 @@ service cloud.firestore {
          request.auth.token.email is string &&
          request.auth.token.email.lower() in [
            'incognitoa350900ulr@gmail.com',
+           'jayjayvenkatesanmeenakshi@gmail.com',
            'joshuakar.aviator@gmail.com'
          ]) ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
@@ -54,6 +55,7 @@ service cloud.firestore {
              request.auth.token.email.lower() in [
                'incognitoa350900ulr@gmail.com',
                'jayvenkatesanmeenakshi@gmail.com',
+               'jayjayvenkatesanmeenakshi@gmail.com',
                'joshuakar.aviator@gmail.com'
              ];
     }

@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { Theme, AppMode, CreditPlan, UserCreditsState, StarWalletState } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
 import { OptimizedImage } from './OptimizedImage';
-import { Sparkles, Scroll, Clock, MessageSquare, Home, LogIn, LogOut, Target, Eye, ArrowUp, ArrowDown, ExternalLink, GitBranch, Crown, Zap, Star, ShoppingBag, GraduationCap, X, Mail, KeyRound, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { Sparkles, Scroll, Clock, MessageSquare, Home, LogIn, LogOut, Target, Eye, ArrowUp, ArrowDown, ExternalLink, GitBranch, Crown, Zap, Star, ShoppingBag, GraduationCap, Compass, X, Mail, KeyRound, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import {
   auth,
@@ -82,6 +82,8 @@ interface AppContextType {
   exitGuestMode: () => void;
   preferredEra: string | null;
   setPreferredEra: (era: string | null) => void;
+  preferredFigureId: string | null;
+  setPreferredFigureId: (id: string | null) => void;
   preferredStudyContext: { topic: string; era?: string; conversationContext?: string } | null;
   setPreferredStudyContext: (ctx: { topic: string; era?: string; conversationContext?: string } | null) => void;
   // Timeline integration
@@ -136,6 +138,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
   const [preferredEra, setPreferredEra] = useState<string | null>(null);
+  const [preferredFigureId, setPreferredFigureId] = useState<string | null>(null);
   const [preferredStudyContext, setPreferredStudyContext] = useState<{ topic: string; era?: string; conversationContext?: string } | null>(null);
   const [resolvedEmail, setResolvedEmail] = useState<string | null>(null);
   const [userRole, setUserRole] = useState<string | null>(null);
@@ -529,6 +532,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     <AppContext.Provider value={{ 
       theme, setTheme, mode, setMode, user, resolvedEmail, credits, starWallet, activePlan, hasProAccess, isTester, isSuper, isSwitchingPlan, switchTesterPlan, refreshCredits, loading, isLoggingIn, isHandlingCallback, login, logout, authError, setAuthError,
       guestMode, showLanding, enterGuestMode, exitGuestMode, preferredEra, setPreferredEra,
+      preferredFigureId, setPreferredFigureId,
       preferredStudyContext, setPreferredStudyContext,
       timelineState: {
         activeEraId,
@@ -940,6 +944,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         >
           <NavButton icon={<Home size={18} />} active={mode === 'home'} onClick={() => setMode('home')} label="Dashboard" theme={theme} />
           <NavButton icon={<Clock size={18} />} active={mode === 'history'} onClick={() => setMode('history')} label="History" theme={theme} />
+          <NavButton icon={<Compass size={18} />} active={mode === 'wwii'} onClick={() => setMode('wwii')} label="WWII" theme={theme} />
           <NavButton icon={<Eye size={18} />} active={mode === 'visualizer'} onClick={() => setMode('visualizer')} label="Visualizer" theme={theme} />
           <NavButton icon={<Target size={18} />} active={mode === 'mission'} onClick={() => setMode('mission')} label="Missions" theme={theme} />
           <NavButton icon={<MessageSquare size={18} />} active={mode === 'talk'} onClick={() => setMode('talk')} label="Comms" theme={theme} />
@@ -1075,6 +1080,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               <nav className="px-3 flex flex-col gap-4 flex-1">
                 <SidebarButton icon={<Home size={22} />} active={mode === 'home'} onClick={() => setMode('home')} label="Dashboard" expanded={isSidebarExpanded} />
                 <SidebarButton icon={<Clock size={22} />} active={mode === 'history'} onClick={() => setMode('history')} label="Timeline" expanded={isSidebarExpanded} />
+                <SidebarButton icon={<Compass size={22} />} active={mode === 'wwii'} onClick={() => setMode('wwii')} label="WWII Archive" expanded={isSidebarExpanded} />
                 <SidebarButton icon={<Eye size={22} />} active={mode === 'visualizer'} onClick={() => setMode('visualizer')} label="Visualizer" expanded={isSidebarExpanded} />
                 <SidebarButton icon={<Target size={22} />} active={mode === 'mission'} onClick={() => setMode('mission')} label="Missions" expanded={isSidebarExpanded} />
                 <SidebarButton icon={<MessageSquare size={22} />} active={mode === 'talk'} onClick={() => setMode('talk')} label="Comm-Link" expanded={isSidebarExpanded} />

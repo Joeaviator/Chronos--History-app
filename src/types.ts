@@ -1,6 +1,6 @@
 export type Theme = 'futuristic' | 'ancient';
 
-export type AppMode = 'home' | 'history' | 'talk' | 'museum' | 'mythology' | 'mission' | 'visualizer' | 'whatif' | 'scholar' | 'shop';
+export type AppMode = 'home' | 'history' | 'talk' | 'museum' | 'mythology' | 'mission' | 'visualizer' | 'whatif' | 'scholar' | 'shop' | 'wwii';
 
 export type TimelinePeriod = 
   | 'Stone Age'

@@ -9,6 +9,7 @@ import { MissionMode } from './components/MissionMode';
 import { WhatIfMode } from './components/WhatIfMode';
 import { ScholarMode } from './components/ScholarMode';
 import { ShopMode } from './components/ShopMode';
+import { WwiiMode } from './components/wwii/WwiiMode';
 import { LandingPage } from './components/LandingPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { cn } from './lib/utils';
@@ -51,6 +52,7 @@ function AppContent() {
       {mode === 'whatif' && <WhatIfMode />}
       {mode === 'scholar' && <ScholarMode />}
       {mode === 'shop' && <ShopMode />}
+      {mode === 'wwii' && <WwiiMode />}
     </Layout>
   );
 }
