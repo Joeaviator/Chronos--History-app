@@ -4,8 +4,10 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
+  AlertCircle,
   CloudRain,
   Compass,
+  Crosshair,
   Eye,
   EyeOff,
   Focus,
@@ -14,16 +16,28 @@ import {
   Minimize2,
   Moon,
   Move3D,
+  Play,
   RotateCcw,
+  Settings2,
   Sun,
   Sunset,
   ZoomIn,
   ZoomOut,
-  AlertCircle,
 } from 'lucide-react';
-import { WwiiEquipment, WwiiEquipmentComponent } from '../../data/wwii/types';
+import { WwiiEquipment } from '../../data/wwii/types';
 import { cn } from '../../lib/utils';
 import { AircraftDiagramSvg } from './AircraftDiagramSvg';
+import {
+  AIRCRAFT_DEMO_MODES,
+  AircraftDemoModeId,
+  AircraftPhysicsSimulation,
+  DustEmitEvent,
+} from './aircraftPhysicsEngine';
+import {
+  AircraftMechanicalRig,
+  ComponentGeometryData,
+  buildAircraftMechanicalRig,
+} from './aircraftRig';
 import {
   AIRFIELD_ENV_PRESETS,
   AirfieldBuildResult,
@@ -69,13 +83,6 @@ interface ProjectedAnnotation {
   visible: boolean;
 }
 
-interface ComponentGeometryData {
-  meshes: THREE.Mesh[];
-  anchor: THREE.Vector3;
-  focusCenter: THREE.Vector3;
-  focusRadius: number;
-}
-
 function createSoftContactShadowTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -110,111 +117,6 @@ function pushCameraOutsideBox(camPos: THREE.Vector3, box: THREE.Box3) {
   else camPos.z = box.max.z + 0.05;
 }
 
-function resolveComponentGeometry(
-  modelRoot: THREE.Object3D,
-  components: WwiiEquipmentComponent[],
-  yOffset: number
-): { map: Record<string, ComponentGeometryData>; mainWheelContacts: THREE.Vector3[] } {
-  const result: Record<string, ComponentGeometryData> = {};
-  const allMeshes: { mesh: THREE.Mesh; lowerName: string; box: THREE.Box3; center: THREE.Vector3 }[] = [];
-
-  modelRoot.updateWorldMatrix(true, true);
-  modelRoot.traverse((obj) => {
-    if (obj instanceof THREE.Mesh) {
-      const box = new THREE.Box3().setFromObject(obj);
-      const center = new THREE.Vector3();
-      box.getCenter(center);
-      allMeshes.push({
-        mesh: obj,
-        lowerName: (obj.name || '').toLowerCase(),
-        box,
-        center,
-      });
-    }
-  });
-
-  components.forEach((comp) => {
-    const keywords = (comp.meshKeywords || []).map((k) => k.toLowerCase());
-    const matched = keywords.length
-      ? allMeshes.filter((entry) => keywords.some((kw) => entry.lowerName.includes(kw)))
-      : [];
-
-    if (matched.length === 0) {
-      const fallbackPos = new THREE.Vector3(
-        comp.anchor3D[0] * 1.15,
-        comp.anchor3D[1] * 1.15 + yOffset,
-        comp.anchor3D[2] * 1.15
-      );
-      result[comp.id] = {
-        meshes: [],
-        anchor: fallbackPos.clone(),
-        focusCenter: fallbackPos.clone(),
-        focusRadius: 1.25,
-      };
-      return;
-    }
-
-    matched.forEach((m) => {
-      if (!m.mesh.userData.componentId) {
-        m.mesh.userData.componentId = comp.id;
-      }
-    });
-
-    const positiveCluster = matched.filter((m) => m.center.x > 0.25);
-    const anchorSource =
-      Math.abs(comp.anchor3D[0]) > 0.35 && positiveCluster.length > 0 ? positiveCluster : matched;
-
-    const clusterBox = new THREE.Box3();
-    anchorSource.forEach((m) => clusterBox.union(m.box));
-
-    const focusCenter = new THREE.Vector3();
-    clusterBox.getCenter(focusCenter);
-    const size = new THREE.Vector3();
-    clusterBox.getSize(size);
-
-    const anchor = focusCenter.clone();
-    anchor.y += Math.min(size.y * 0.25, 0.18);
-
-    result[comp.id] = {
-      meshes: matched.map((m) => m.mesh),
-      anchor,
-      focusCenter,
-      focusRadius: Math.max(size.length() * 0.52, 0.95),
-    };
-  });
-
-  // Detect main undercarriage wheel contact footprints (near ground level & away from tail)
-  const wheelCandidates = allMeshes.filter(
-    (m) =>
-      (m.lowerName.includes('roue') ||
-        m.lowerName.includes('wheel') ||
-        m.lowerName.includes('tire')) &&
-      !m.lowerName.includes('door') &&
-      !m.lowerName.includes('well') &&
-      m.box.min.y < 0.22 &&
-      Math.abs(m.center.x) > 0.3 &&
-      m.center.z > -1.0
-  );
-
-  const mainWheelContacts: THREE.Vector3[] = [];
-  if (wheelCandidates.length > 0) {
-    const leftWheels = wheelCandidates.filter((w) => w.center.x < 0);
-    const rightWheels = wheelCandidates.filter((w) => w.center.x > 0);
-    [leftWheels, rightWheels].forEach((group) => {
-      if (group.length > 0) {
-        const b = new THREE.Box3();
-        group.forEach((w) => b.union(w.box));
-        const c = new THREE.Vector3();
-        b.getCenter(c);
-        c.y = 0;
-        mainWheelContacts.push(c);
-      }
-    });
-  }
-
-  return { map: result, mainWheelContacts };
-}
-
 export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
   equipment,
   selectedComponentId,
@@ -232,6 +134,28 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [hoveredPinId, setHoveredPinId] = useState<string | null>(null);
 
+  // Interactive Physics & Mechanical States
+  const [demoMode, setDemoMode] = useState<AircraftDemoModeId>('stationary');
+  const [gearDeployed, setGearDeployed] = useState<boolean>(true);
+  const [canopyOpen, setCanopyOpen] = useState<boolean>(false);
+  const [followAircraft, setFollowAircraft] = useState<boolean>(true);
+  const [mechCapabilities, setMechCapabilities] = useState<{
+    hasRetractableGear: boolean;
+    fixedGearNote?: string;
+    hasSlidingCanopy: boolean;
+    canopyLabel: string;
+    canopyNote?: string;
+  }>({
+    hasRetractableGear: equipment.id !== 'ju87-stuka',
+    hasSlidingCanopy: equipment.id !== 'avro-lancaster' && equipment.id !== 'b17',
+    canopyLabel:
+      equipment.id === 'avro-lancaster' || equipment.id === 'b17'
+        ? 'Canopy (Fixed)'
+        : equipment.id === 'bf109'
+          ? 'Canopy (Hinged)'
+          : 'Canopy',
+  });
+
   const [loadProgress, setLoadProgress] = useState<{ percent: number | null; kbLoaded: number }>(
     { percent: 0, kbLoaded: 0 }
   );
@@ -239,13 +163,16 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [annotations, setAnnotations] = useState<ProjectedAnnotation[]>([]);
 
-  // Three.js mutable runtime refs
+  // Three.js & Simulation runtime refs
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const airfieldRef = useRef<AirfieldBuildResult | null>(null);
+  const contactMeshRef = useRef<THREE.Mesh | null>(null);
   const contactMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
+  const rigRef = useRef<AircraftMechanicalRig | null>(null);
+  const simRef = useRef<AircraftPhysicsSimulation | null>(null);
   const lightsRef = useRef<{
     sun: THREE.DirectionalLight;
     fill: THREE.DirectionalLight;
@@ -253,7 +180,6 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
   } | null>(null);
   const compGeoRef = useRef<Record<string, ComponentGeometryData>>({});
   const allModelMeshesRef = useRef<THREE.Mesh[]>([]);
-  const aircraftCoreBoxRef = useRef<THREE.Box3 | null>(null);
   const animGoalRef = useRef<{
     startPos: THREE.Vector3;
     startTarget: THREE.Vector3;
@@ -262,13 +188,21 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
     startTime: number;
     durationMs: number;
   } | null>(null);
+
   const isSoftwareGlRef = useRef<boolean>(false);
   const scheduleRenderRef = useRef<(() => void) | null>(null);
+  const transientAnimUntilRef = useRef<number>(0);
 
   const selectedIdRef = useRef<string | null>(selectedComponentId);
   selectedIdRef.current = selectedComponentId;
   const showAnnotationsRef = useRef<boolean>(showAnnotations);
   showAnnotationsRef.current = showAnnotations;
+  const demoModeRef = useRef<AircraftDemoModeId>(demoMode);
+  demoModeRef.current = demoMode;
+  const envPresetRef = useRef<AirfieldEnvPresetId>(envPreset);
+  envPresetRef.current = envPreset;
+  const followAircraftRef = useRef<boolean>(followAircraft);
+  followAircraftRef.current = followAircraft;
 
   const hasGlb = Boolean(equipment.glbPath);
 
@@ -315,7 +249,6 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
     const cfg = AIRFIELD_ENV_PRESETS[envPreset];
     lights.sun.color.set(cfg.sunColor);
     lights.sun.intensity = cfg.sunIntensity;
-    lights.sun.position.set(cfg.sunPos[0], cfg.sunPos[1], cfg.sunPos[2]);
     lights.sun.shadow.radius = cfg.shadowRadius;
 
     lights.fill.color.set(cfg.fillColor);
@@ -338,7 +271,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
     scheduleRenderRef.current?.();
   }, [envPreset, isModelReady]);
 
-  // Apply highlight to selected component meshes
+  // Apply highlight to selected component meshes (preserving transparent glass clarity)
   useEffect(() => {
     const meshes = allModelMeshesRef.current;
     if (meshes.length === 0) return;
@@ -352,9 +285,10 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       mats.forEach((mat) => {
         if (mat instanceof THREE.MeshStandardMaterial) {
+          const isGlass = Boolean(mat.userData.isGlass);
           if (highlighted.has(mesh)) {
             mat.emissive.set(highlightHex);
-            mat.emissiveIntensity = 0.52;
+            mat.emissiveIntensity = isGlass ? 0.24 : 0.48;
           } else {
             mat.emissive.set('#000000');
             mat.emissiveIntensity = 0;
@@ -391,31 +325,112 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
     (viewId: CameraViewId) => {
       const preset = CAMERA_VIEWS.find((v) => v.id === viewId) || CAMERA_VIEWS[0];
       setActiveView(preset.id);
-      startCameraTween(
-        new THREE.Vector3(preset.pos[0], preset.pos[1], preset.pos[2]),
-        new THREE.Vector3(preset.target[0], preset.target[1], preset.target[2]),
-        520
+      const offsetPos = new THREE.Vector3(preset.pos[0], preset.pos[1], preset.pos[2]);
+      const offsetTarget = new THREE.Vector3(
+        preset.target[0],
+        preset.target[1],
+        preset.target[2]
       );
+      if (simRef.current && followAircraftRef.current) {
+        const acPos = new THREE.Vector3();
+        simRef.current.getVisualPosition(acPos);
+        offsetPos.add(acPos);
+        offsetTarget.add(acPos);
+      }
+      startCameraTween(offsetPos, offsetTarget, 520);
     },
     [startCameraTween]
   );
+
+  const handleSelectDemoMode = useCallback(
+    (nextMode: AircraftDemoModeId) => {
+      setDemoMode(nextMode);
+      demoModeRef.current = nextMode;
+      const sim = simRef.current;
+      const airfield = airfieldRef.current;
+      if (sim) {
+        sim.setMode(nextMode);
+        setGearDeployed(sim.getGearDeployed());
+        setCanopyOpen(sim.getCanopyOpen());
+        if (airfield) {
+          airfield.setWheelChocks(sim.getChockPositions());
+        }
+
+        // Position camera cleanly onto aircraft starting frame
+        const descriptor = AIRCRAFT_DEMO_MODES.find((d) => d.id === nextMode);
+        const acPos = new THREE.Vector3();
+        sim.getVisualPosition(acPos);
+        if (descriptor?.isMoving) {
+          setFollowAircraft(true);
+          followAircraftRef.current = true;
+          const camOffset =
+            nextMode === 'landing'
+              ? new THREE.Vector3(9.5, 2.2, 8.8)
+              : nextMode === 'takeoff'
+                ? new THREE.Vector3(9.8, 2.4, 8.2)
+                : new THREE.Vector3(8.5, 2.5, 9.0);
+          startCameraTween(
+            acPos.clone().add(camOffset),
+            acPos.clone().add(new THREE.Vector3(0, 0.9, 0)),
+            420
+          );
+        } else {
+          const view = CAMERA_VIEWS.find((v) => v.id === activeView) || CAMERA_VIEWS[0];
+          startCameraTween(
+            new THREE.Vector3(view.pos[0], view.pos[1], view.pos[2]),
+            new THREE.Vector3(view.target[0], view.target[1], view.target[2]),
+            420
+          );
+        }
+      }
+      transientAnimUntilRef.current = performance.now() + 2600;
+      scheduleRenderRef.current?.();
+    },
+    [activeView, startCameraTween]
+  );
+
+  const handleToggleGear = useCallback(() => {
+    const sim = simRef.current;
+    const rig = rigRef.current;
+    if (!sim || !rig) return;
+    sim.toggleGear();
+    if (rig.spec.hasRetractableGear) {
+      setGearDeployed(sim.getGearDeployed());
+    }
+    if (airfieldRef.current) {
+      airfieldRef.current.setWheelChocks(sim.getChockPositions());
+    }
+    transientAnimUntilRef.current = performance.now() + 2200;
+    scheduleRenderRef.current?.();
+  }, []);
+
+  const handleToggleCanopy = useCallback(() => {
+    const sim = simRef.current;
+    const rig = rigRef.current;
+    if (!sim || !rig || !rig.spec.hasSlidingCanopy) return;
+    sim.toggleCanopy();
+    setCanopyOpen(sim.getCanopyOpen());
+    transientAnimUntilRef.current = performance.now() + 1800;
+    scheduleRenderRef.current?.();
+  }, []);
 
   const frameComponentCloseUp = useCallback(
     (compId: string) => {
       const data = compGeoRef.current[compId];
       if (!data) return;
 
-      const target = data.focusCenter.clone();
+      const worldCenter = new THREE.Vector3();
+      data.anchorObj.getWorldPosition(worldCenter);
       const dist = Math.max(data.focusRadius * 2.15, 2.75);
       const offsetDir = new THREE.Vector3(
-        data.focusCenter.x >= -0.1 ? 0.62 : -0.62,
+        worldCenter.x >= -0.1 ? 0.62 : -0.62,
         0.32,
-        data.focusCenter.z >= 0 ? 0.72 : -0.68
+        worldCenter.z >= 0 ? 0.72 : -0.68
       ).normalize();
 
-      const pos = target.clone().addScaledVector(offsetDir, dist);
+      const pos = worldCenter.clone().addScaledVector(offsetDir, dist);
       pos.y = Math.max(pos.y, 0.45);
-      startCameraTween(pos, target, 480);
+      startCameraTween(pos, worldCenter, 480);
     },
     [startCameraTween]
   );
@@ -432,7 +447,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
       const controls = controlsRef.current;
       if (!camera || !controls) return;
       const dir = camera.position.clone().sub(controls.target);
-      const nextLen = THREE.MathUtils.clamp(dir.length() * factor, 2.1, 29.0);
+      const nextLen = THREE.MathUtils.clamp(dir.length() * factor, 2.1, 34.0);
       dir.setLength(nextLen);
       const nextPos = controls.target.clone().add(dir);
       nextPos.y = Math.max(nextPos.y, 0.34);
@@ -443,6 +458,14 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
 
   const handleResetView = useCallback(() => {
     onSelectComponent(null, false);
+    setDemoMode('stationary');
+    demoModeRef.current = 'stationary';
+    if (simRef.current) {
+      simRef.current.setMode('stationary');
+      setGearDeployed(true);
+      setCanopyOpen(false);
+      airfieldRef.current?.setWheelChocks(simRef.current.getChockPositions());
+    }
     applyCameraView('showcase');
   }, [onSelectComponent, applyCameraView]);
 
@@ -461,7 +484,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  // Main Three.js + GLTFLoader + RAF Airfield Scene Lifecycle
+  // Main Three.js + GLTFLoader + cannon-es Aircraft Physics Scene Lifecycle
   useEffect(() => {
     const mount = mountRef.current;
     const glbPath = equipment.glbPath;
@@ -478,12 +501,16 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
     setLoadProgress({ percent: 0, kbLoaded: 0 });
     setAnnotations([]);
     setActiveView('showcase');
+    setDemoMode('stationary');
+    demoModeRef.current = 'stationary';
+    setGearDeployed(true);
+    setCanopyOpen(false);
     animGoalRef.current = null;
 
     const width = Math.max(mount.clientWidth, 320);
     const height = Math.max(mount.clientHeight, 320);
 
-    // Probe software WebGL (SwiftShader / llvmpipe) to scale cost safely while preserving identical visual content
+    // Probe software WebGL (SwiftShader / llvmpipe) to adapt render scheduling cleanly
     const isSoftwareGl = (() => {
       try {
         const probe = document.createElement('canvas').getContext('webgl2');
@@ -519,7 +546,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
     mount.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
-    const initialCfg = AIRFIELD_ENV_PRESETS[envPreset];
+    const initialCfg = AIRFIELD_ENV_PRESETS[envPresetRef.current];
     renderer.toneMappingExposure = initialCfg.exposure;
 
     const scene = new THREE.Scene();
@@ -548,7 +575,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.075;
     controls.minDistance = 2.1;
-    controls.maxDistance = 28.0;
+    controls.maxDistance = 36.0;
     controls.maxPolarAngle = Math.PI * 0.492;
     controls.target.set(
       CAMERA_VIEWS[0].target[0],
@@ -577,15 +604,16 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
     const shadowSize = isSoftwareGl ? 1024 : 2048;
     sunLight.shadow.mapSize.set(shadowSize, shadowSize);
     sunLight.shadow.camera.near = 2;
-    sunLight.shadow.camera.far = 110;
-    sunLight.shadow.camera.left = -28;
-    sunLight.shadow.camera.right = 28;
-    sunLight.shadow.camera.top = 28;
-    sunLight.shadow.camera.bottom = -28;
+    sunLight.shadow.camera.far = 120;
+    sunLight.shadow.camera.left = -26;
+    sunLight.shadow.camera.right = 26;
+    sunLight.shadow.camera.top = 26;
+    sunLight.shadow.camera.bottom = -26;
     sunLight.shadow.bias = -0.0004;
     sunLight.shadow.normalBias = 0.025;
     sunLight.shadow.radius = initialCfg.shadowRadius;
     scene.add(sunLight);
+    scene.add(sunLight.target);
 
     const fillLight = new THREE.DirectionalLight(initialCfg.fillColor, initialCfg.fillIntensity);
     fillLight.position.set(-16, 10, -12);
@@ -600,13 +628,14 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
     scene.add(airfield.group);
     airfieldRef.current = airfield;
 
-    // Ground contact AO shadow oval right on the concrete runway surface (y = 0.007)
+    // Ground contact AO shadow oval on the concrete runway surface (tracks aircraft position & altitude)
     const shadowTex = createSoftContactShadowTexture();
     const contactGeo = new THREE.PlaneGeometry(11.0, 8.8);
     const contactMat = new THREE.MeshBasicMaterial({
       map: shadowTex,
       transparent: true,
-      opacity: envPreset === 'night' ? 0.56 : envPreset === 'overcast' ? 0.44 : 0.34,
+      opacity:
+        envPresetRef.current === 'night' ? 0.56 : envPresetRef.current === 'overcast' ? 0.44 : 0.34,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
@@ -615,64 +644,33 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
     const contactMesh = new THREE.Mesh(contactGeo, contactMat);
     contactMesh.rotation.x = -Math.PI / 2;
     contactMesh.position.y = 0.007;
+    contactMeshRef.current = contactMesh;
     scene.add(contactMesh);
 
-    let loadedRoot: THREE.Group | null = null;
     const loader = new GLTFLoader();
     loader.load(
       glbPath,
       (gltf) => {
         if (disposed) return;
         const root = gltf.scene;
-        loadedRoot = root;
+        const rig = buildAircraftMechanicalRig(root, equipment, isSoftwareGl);
+        const sim = new AircraftPhysicsSimulation(rig);
 
-        const collectedMeshes: THREE.Mesh[] = [];
-        root.traverse((obj) => {
-          if (obj instanceof THREE.Mesh) {
-            obj.castShadow = true;
-            obj.receiveShadow = true;
-            if (Array.isArray(obj.material)) {
-              obj.material = obj.material.map((m) => m.clone());
-            } else if (obj.material) {
-              obj.material = obj.material.clone();
-            }
-            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-            mats.forEach((mat) => {
-              if (mat instanceof THREE.MeshStandardMaterial) {
-                mat.envMapIntensity = 0.85;
-                if (mat.transparent && mat.opacity < 0.95) {
-                  mat.depthWrite = false;
-                  mat.roughness = Math.min(mat.roughness, 0.16);
-                  mat.metalness = 0.14;
-                }
-              }
-            });
-            collectedMeshes.push(obj);
-          }
+        rigRef.current = rig;
+        simRef.current = sim;
+        compGeoRef.current = rig.componentMap;
+        allModelMeshesRef.current = rig.allMeshes;
+
+        setMechCapabilities({
+          hasRetractableGear: rig.spec.hasRetractableGear,
+          fixedGearNote: rig.spec.fixedGearNote,
+          hasSlidingCanopy: rig.spec.hasSlidingCanopy,
+          canopyLabel: rig.spec.canopyLabel,
+          canopyNote: rig.spec.canopyNote,
         });
 
-        // Ground landing gear wheels precisely flush onto the runway at y = 0.000
-        const initialBounds = new THREE.Box3().setFromObject(root);
-        const yOffset = Number.isFinite(initialBounds.min.y) ? -initialBounds.min.y : 0.92;
-        root.position.y = yOffset;
-
-        scene.add(root);
-        allModelMeshesRef.current = collectedMeshes;
-
-        // Build tight fuselage core collider box so camera cannot pass inside hull
-        const groundedBounds = new THREE.Box3().setFromObject(root);
-        const coreBox = groundedBounds.clone();
-        coreBox.min.x *= 0.22;
-        coreBox.max.x *= 0.22;
-        coreBox.min.y = 0.25;
-        coreBox.max.y = Math.max(groundedBounds.max.y * 0.72, 0.9);
-        coreBox.min.z *= 0.75;
-        coreBox.max.z *= 0.75;
-        aircraftCoreBoxRef.current = coreBox;
-
-        const resolved = resolveComponentGeometry(root, equipment.components, yOffset);
-        compGeoRef.current = resolved.map;
-        airfield.setWheelChocks(resolved.mainWheelContacts);
+        scene.add(rig.physicsRoot);
+        airfield.setWheelChocks(sim.getChockPositions());
 
         if (!isSoftwareGl) {
           renderer.compile(scene, camera);
@@ -708,14 +706,15 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
 
     const onPointerUp = (e: PointerEvent) => {
       if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 5) return;
-      if (!loadedRoot) return;
+      const rig = rigRef.current;
+      if (!rig) return;
       const rect = renderer.domElement.getBoundingClientRect();
       const ndc = new THREE.Vector2(
         ((e.clientX - rect.left) / rect.width) * 2 - 1,
         -((e.clientY - rect.top) / rect.height) * 2 + 1
       );
       raycaster.setFromCamera(ndc, camera);
-      const hits = raycaster.intersectObjects(loadedRoot.children, true);
+      const hits = raycaster.intersectObjects(rig.physicsRoot.children, true);
       const hitWithComp = hits.find((h) => Boolean(h.object.userData.componentId));
       if (hitWithComp) {
         const compId = String(hitWithComp.object.userData.componentId);
@@ -746,7 +745,13 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
     ro.observe(mount);
 
     let lastPinCheck = 0;
+    let totalTimeSec = 0;
     const tempVec = new THREE.Vector3();
+    const prevAircraftPos = new THREE.Vector3();
+    const curAircraftPos = new THREE.Vector3();
+    const deltaAircraftPos = new THREE.Vector3();
+    const coreBoxTemp = new THREE.Box3();
+    const dustBuffer: DustEmitEvent[] = [];
     const clock = new THREE.Clock();
     let frameId = 0;
 
@@ -772,7 +777,8 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
       equipment.components.forEach((comp, idx) => {
         const data = compGeoRef.current[comp.id];
         if (!data) return;
-        tempVec.copy(data.anchor).project(camera);
+        data.anchorObj.getWorldPosition(tempVec);
+        tempVec.project(camera);
         if (tempVec.z < -1 || tempVec.z > 1) return;
 
         const sx = ((tempVec.x + 1) / 2) * rect.width;
@@ -877,11 +883,66 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
       frameId = window.setTimeout(poll, 5);
     }
 
+    const isContinuousAnimationActive = () => {
+      if (demoModeRef.current !== 'stationary') return true;
+      if (performance.now() < transientAnimUntilRef.current) return true;
+      return Boolean(animGoalRef.current);
+    };
+
     const renderFrame = () => {
       const dt = Math.min(clock.getDelta(), 0.05);
-      if (!isSoftwareGl) {
-        airfield.cloudMesh.rotation.y += dt * 0.0045;
+      totalTimeSec += dt;
+
+      const sim = simRef.current;
+      const rig = rigRef.current;
+      const cfg = AIRFIELD_ENV_PRESETS[envPresetRef.current];
+
+      if (sim && rig) {
+        sim.getVisualPosition(prevAircraftPos);
+        sim.step(dt);
+        sim.getVisualPosition(curAircraftPos);
+
+        // Drain queued propwash/touchdown dust events cleanly
+        sim.consumeDustEvents(dustBuffer);
+        if (dustBuffer.length > 0) {
+          airfield.emitDust(dustBuffer);
+          dustBuffer.length = 0;
+        }
+
+        // Dynamic follow camera shift (preserves user free orbit around moving aircraft!)
+        deltaAircraftPos.copy(curAircraftPos).sub(prevAircraftPos);
+        if (
+          followAircraftRef.current &&
+          !animGoalRef.current &&
+          deltaAircraftPos.lengthSq() > 1e-8
+        ) {
+          camera.position.add(deltaAircraftPos);
+          controls.target.add(deltaAircraftPos);
+        }
+
+        // Dynamic ground contact shadow altitude response
+        const alt = curAircraftPos.y;
+        contactMesh.position.set(curAircraftPos.x, 0.007, curAircraftPos.z);
+        const altScale = 1 + alt * 0.11;
+        contactMesh.scale.set(altScale, altScale, 1);
+        const baseOp =
+          envPresetRef.current === 'night'
+            ? 0.56
+            : envPresetRef.current === 'overcast'
+              ? 0.44
+              : 0.34;
+        contactMat.opacity = baseOp / (1 + alt * 0.36);
+
+        // Keep directional shadow frustum tracking aircraft seamlessly across the airfield & sky
+        sunLight.target.position.set(curAircraftPos.x, 0, curAircraftPos.z);
+        sunLight.position.set(
+          curAircraftPos.x + cfg.sunPos[0],
+          cfg.sunPos[1] + alt * 0.5,
+          curAircraftPos.z + cfg.sunPos[2]
+        );
       }
+
+      airfield.updateEffects(dt, totalTimeSec, camera, !isSoftwareGl || isContinuousAnimationActive());
 
       const wasAnimating = Boolean(animGoalRef.current);
       if (animGoalRef.current) {
@@ -902,18 +963,19 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
 
       controls.update();
 
-      // Hard Camera Collision Enforcement: keep camera above concrete runway & outside hangars/tower/aircraft core
+      // Hard Camera Collision Enforcement: keep camera above concrete & outside hangars/tower/aircraft core
       if (camera.position.y < 0.34) camera.position.y = 0.34;
       if (controls.target.y < 0.15) controls.target.y = 0.15;
       const lateralDist = Math.hypot(camera.position.x, camera.position.z);
-      if (lateralDist > 85) {
-        const scale = 85 / lateralDist;
+      if (lateralDist > 115) {
+        const scale = 115 / lateralDist;
         camera.position.x *= scale;
         camera.position.z *= scale;
       }
       airfield.colliders.forEach((box) => pushCameraOutsideBox(camera.position, box));
-      if (aircraftCoreBoxRef.current) {
-        pushCameraOutsideBox(camera.position, aircraftCoreBoxRef.current);
+      if (rig) {
+        rig.getCoreColliderBox(coreBoxTemp);
+        pushCameraOutsideBox(camera.position, coreBoxTemp);
       }
 
       renderer.render(scene, camera);
@@ -943,7 +1005,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
         renderFrame();
         afterDraw(() => {
           softwareRendering = false;
-          if (!disposed && (softwareDirty || animGoalRef.current)) {
+          if (!disposed && (softwareDirty || isContinuousAnimationActive())) {
             softwareDirty = false;
             requestSoftwareRender();
           }
@@ -979,6 +1041,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       controls.dispose();
 
+      rigRef.current?.dispose();
       scene.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
           obj.geometry?.dispose();
@@ -1006,15 +1069,21 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
       cameraRef.current = null;
       controlsRef.current = null;
       airfieldRef.current = null;
+      contactMeshRef.current = null;
       contactMatRef.current = null;
+      rigRef.current = null;
+      simRef.current = null;
       lightsRef.current = null;
       compGeoRef.current = {};
       allModelMeshesRef.current = [];
-      aircraftCoreBoxRef.current = null;
     };
   }, [equipment.id, equipment.glbPath]);
 
   const showFallbackSchematic = !hasGlb || Boolean(loadError);
+  const activeDemoDescriptor = useMemo(
+    () => AIRCRAFT_DEMO_MODES.find((d) => d.id === demoMode) || AIRCRAFT_DEMO_MODES[0],
+    [demoMode]
+  );
 
   const envPresetIcon = (id: AirfieldEnvPresetId) => {
     if (id === 'overcast') return <CloudRain size={12} />;
@@ -1028,7 +1097,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
       ref={wrapperRef}
       className={cn(
         'relative rounded-2xl border overflow-hidden flex flex-col shadow-2xl',
-        isFullscreen ? 'h-screen w-screen rounded-none' : 'min-h-[550px] sm:h-[600px] lg:h-[620px]',
+        isFullscreen ? 'h-screen w-screen rounded-none' : 'min-h-[590px] sm:h-[640px] lg:h-[660px]',
         isDarkTheme
           ? 'bg-[#0b1018] border-slate-700/80 text-slate-100'
           : 'bg-[#17120c] border-amber-900/50 text-amber-50'
@@ -1109,7 +1178,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
       </div>
 
       {/* Central Unobstructed Airfield Viewport */}
-      <div className="relative flex-1 min-h-[350px] sm:min-h-[430px] overflow-hidden">
+      <div className="relative flex-1 min-h-[340px] sm:min-h-[410px] overflow-hidden">
         {!showFallbackSchematic ? (
           <div key="webgl-stage" className="relative w-full h-full">
             <div
@@ -1126,7 +1195,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
             {!isModelReady && (
               <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#0b1018]/92 px-6 text-center">
                 <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
-                  Preparing RAF Airfield &amp; CAD Airframe
+                  Preparing RAF Airfield &amp; Physics Airframe
                 </p>
                 <p className="text-sm font-semibold text-slate-200 mt-1">{equipment.name}</p>
                 <div className="w-64 h-2 bg-slate-800 rounded-full overflow-hidden mt-3 border border-slate-700">
@@ -1238,11 +1307,120 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
         )}
       </div>
 
+      {/* Historical Demonstration Sequence & Mechanical Systems Bar */}
+      {!showFallbackSchematic && isModelReady && (
+        <div
+          className={cn(
+            'flex flex-col lg:flex-row lg:items-center justify-between gap-2 px-3.5 py-2 border-t text-xs z-20',
+            isDarkTheme ? 'bg-slate-900/95 border-slate-800' : 'bg-[#1a130c]/95 border-amber-900/40'
+          )}
+        >
+          {/* 6 Physics Demonstrations */}
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300/90 mr-1 flex items-center gap-1">
+              <Play size={11} /> Ops Demo:
+            </span>
+            {AIRCRAFT_DEMO_MODES.map((dm) => {
+              const active = demoMode === dm.id;
+              return (
+                <button
+                  key={dm.id}
+                  type="button"
+                  onClick={() => handleSelectDemoMode(dm.id)}
+                  title={dm.description}
+                  className={cn(
+                    'px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer',
+                    active
+                      ? 'bg-amber-500 text-stone-950 border-amber-300'
+                      : 'border-slate-700 text-slate-200 hover:border-slate-500'
+                  )}
+                >
+                  {dm.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Direct Mechanical Systems Controls */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider opacity-60 mr-0.5 flex items-center gap-1">
+              <Settings2 size={11} /> Systems:
+            </span>
+            <button
+              type="button"
+              onClick={handleToggleGear}
+              disabled={demoMode === 'takeoff' || demoMode === 'landing'}
+              title={
+                mechCapabilities.hasRetractableGear
+                  ? 'Actuate hydraulic/electric landing gear retraction cycle'
+                  : mechCapabilities.fixedGearNote
+              }
+              className={cn(
+                'px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
+                !mechCapabilities.hasRetractableGear
+                  ? 'border-slate-700 text-amber-200 hover:border-amber-400'
+                  : gearDeployed
+                    ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-200 hover:bg-emerald-500/25'
+                    : 'bg-cyan-500/15 border-cyan-400/60 text-cyan-200 hover:bg-cyan-500/25'
+              )}
+            >
+              {!mechCapabilities.hasRetractableGear
+                ? 'Strut Bounce Test'
+                : gearDeployed
+                  ? 'Gear: Extended'
+                  : 'Gear: Retracted'}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleCanopy}
+              disabled={!mechCapabilities.hasSlidingCanopy}
+              title={
+                mechCapabilities.hasSlidingCanopy
+                  ? 'Slide or hinge cockpit canopy enclosure'
+                  : mechCapabilities.canopyNote
+              }
+              className={cn(
+                'px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
+                !mechCapabilities.hasSlidingCanopy
+                  ? 'border-slate-800 text-slate-400'
+                  : canopyOpen
+                    ? 'bg-amber-500/20 border-amber-400/70 text-amber-200 hover:bg-amber-500/30'
+                    : 'border-slate-700 text-slate-200 hover:border-slate-500'
+              )}
+            >
+              {!mechCapabilities.hasSlidingCanopy
+                ? mechCapabilities.canopyLabel
+                : canopyOpen
+                  ? `${mechCapabilities.canopyLabel}: Open`
+                  : `${mechCapabilities.canopyLabel}: Closed`}
+            </button>
+
+            {activeDemoDescriptor.isMoving && (
+              <button
+                type="button"
+                onClick={() => setFollowAircraft((f) => !f)}
+                title="Track moving aircraft with camera while preserving manual orbit"
+                className={cn(
+                  'px-2 py-1 rounded-md text-[11px] font-semibold border flex items-center gap-1 cursor-pointer transition-colors',
+                  followAircraft
+                    ? 'bg-cyan-500/20 border-cyan-400/70 text-cyan-200'
+                    : 'border-slate-700 text-slate-300 hover:border-slate-500'
+                )}
+              >
+                <Crosshair size={11} />
+                <span>{followAircraft ? 'Track On' : 'Track Off'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Responsive Two-Group Bottom Camera & Exploration Bar */}
       {!showFallbackSchematic && (
         <div
           className={cn(
-            'flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 border-t text-xs z-20',
+            'flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2 border-t text-xs z-20',
             isDarkTheme ? 'bg-slate-950/95 border-slate-800' : 'bg-[#211810]/95 border-amber-900/40'
           )}
         >
@@ -1326,7 +1504,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
             <button
               type="button"
               onClick={handleResetView}
-              title="Reset camera & selection"
+              title="Reset camera, demo & selection"
               className="px-2 py-1 rounded-md border border-slate-700 hover:border-slate-400 text-[11px] font-semibold text-slate-200 flex items-center gap-1 cursor-pointer"
             >
               <RotateCcw size={12} /> Reset
@@ -1340,7 +1518,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
         <span>
           {showFallbackSchematic
             ? 'Click schematic zones or Component Explorer buttons below to inspect assemblies'
-            : `${AIRFIELD_ENV_PRESETS[envPreset].label} · Drag to ${interactionMode === 'pan' ? 'pan' : 'orbit 360°'} · Scroll/pinch to zoom · Click assemblies or numbered pins`}
+            : `${AIRFIELD_ENV_PRESETS[envPreset].label} · ${activeDemoDescriptor.description}`}
         </span>
         {equipment.attribution && <span className="opacity-80">{equipment.attribution}</span>}
       </div>

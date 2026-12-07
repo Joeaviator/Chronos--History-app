@@ -1,0 +1,1648 @@
+import * as THREE from 'three';
+import { WwiiEquipment, WwiiEquipmentComponent } from '../../data/wwii/types';
+
+export interface AircraftPhysicalSpec {
+  massKg: number;
+  maxRpm: number;
+  idleRpm: number;
+  numEngines: number;
+  hasRetractableGear: boolean;
+  fixedGearNote?: string;
+  hasSlidingCanopy: boolean;
+  canopyLabel: string;
+  canopyNote?: string;
+  engineStartOrder: number[];
+  wingspanUnits: number;
+  propRadiusUnits: number;
+  strutStrokeUnits: number;
+  wingAreaFactor: number;
+}
+
+export interface GearAssemblyRig {
+  side: 'left' | 'right' | 'tail';
+  retractGroup: THREE.Group;
+  oleoGroup: THREE.Group;
+  wheelGroup: THREE.Group;
+  wheelSpinAxis: 'x' | 'y';
+  wheelSpinSign: number;
+  wheelRadius: number;
+  foldedRetractAngleZ: number;
+  deployedRetractAngleZ: number;
+  retractAxis: 'z' | 'x';
+  retractTargetAngle: number;
+  doorGroup?: THREE.Group;
+  doorAxis?: 'z' | 'x';
+  doorOpenAngle?: number;
+  doorClosedAngle?: number;
+  unscaledContactLocal: THREE.Vector3;
+  unscaledCenterLocal: THREE.Vector3;
+}
+
+export interface PropellerRig {
+  group: THREE.Group;
+  radius: number;
+  hubWorldInRoot: THREE.Vector3;
+  solidObjects: THREE.Object3D[];
+  blurDiscMesh: THREE.Mesh;
+  spinSign: number;
+  isSiren?: boolean;
+}
+
+export interface ControlSurfaceRig {
+  group: THREE.Group;
+  axis: 'x' | 'y' | 'z';
+  sign: number;
+  kind: 'aileronLeft' | 'aileronRight' | 'flap' | 'elevator' | 'rudder' | 'diveBrake' | 'slat';
+  restPos?: THREE.Vector3;
+}
+
+export interface CanopyRig {
+  kind: 'slideZ' | 'hingeZ' | 'fixed';
+  slideGroups: { group: THREE.Group; restPos: THREE.Vector3; travelZ: number }[];
+  hingeGroup?: { group: THREE.Group; openAngleZ: number };
+  doorGroup?: { group: THREE.Group; openAngleZ: number };
+}
+
+export interface AircraftSimVisualState {
+  position: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+  propAnglesRad: number[];
+  propRpms: number[];
+  sirenAngleRad: number;
+  leftWheelAngleRad: number;
+  rightWheelAngleRad: number;
+  tailWheelAngleRad: number;
+  leftOleoCompress01: number;
+  rightOleoCompress01: number;
+  tailOleoCompress01: number;
+  gearDeploy01: number;
+  canopyOpen01: number;
+  aileronAngleRad: number;
+  elevatorAngleRad: number;
+  rudderAngleRad: number;
+  flapAngleRad: number;
+  diveBrake01: number;
+  engineShakeAmp: number;
+  timeSec: number;
+}
+
+export interface ComponentGeometryData {
+  meshes: THREE.Mesh[];
+  anchorObj: THREE.Object3D;
+  focusRadius: number;
+}
+
+export interface AircraftMechanicalRig {
+  physicsRoot: THREE.Group;
+  modelRoot: THREE.Group;
+  spec: AircraftPhysicalSpec;
+  restPitchRad: number;
+  restHeightY: number;
+  mainWheelContactZ: number;
+  tailWheelContactZ: number;
+  wheelTrackHalfX: number;
+  mainWheelRadius: number;
+  tailWheelRadius: number;
+  propellers: PropellerRig[];
+  sirenProps: PropellerRig[];
+  gears: GearAssemblyRig[];
+  controls: ControlSurfaceRig[];
+  canopy: CanopyRig;
+  componentMap: Record<string, ComponentGeometryData>;
+  allMeshes: THREE.Mesh[];
+  disposableResources: {
+    geometries: THREE.BufferGeometry[];
+    materials: THREE.Material[];
+    textures: THREE.Texture[];
+  };
+  applyVisualState: (state: AircraftSimVisualState) => void;
+  getWorldWheelContacts: (outLeft: THREE.Vector3, outRight: THREE.Vector3, outTail: THREE.Vector3) => void;
+  getWorldPropHubs: (outHubs: THREE.Vector3[]) => void;
+  getCoreColliderBox: (targetBox: THREE.Box3) => void;
+  dispose: () => void;
+}
+
+const AIRCRAFT_PHYSICAL_SPECS: Record<string, AircraftPhysicalSpec> = {
+  'avro-lancaster': {
+    massKg: 24500,
+    maxRpm: 2650,
+    idleRpm: 620,
+    numEngines: 4,
+    hasRetractableGear: true,
+    hasSlidingCanopy: false,
+    canopyLabel: 'Canopy (Fixed)',
+    canopyNote: 'Bomber Command greenhouse flight deck has fixed frames & hinged roof escape hatch.',
+    engineStartOrder: [1, 2, 0, 3], // Inboards DI/GI then outboards DE/GE
+    wingspanUnits: 10.0,
+    propRadiusUnits: 0.52,
+    strutStrokeUnits: 0.14,
+    wingAreaFactor: 1.25,
+  },
+  b17: {
+    massKg: 24900,
+    maxRpm: 2500,
+    idleRpm: 600,
+    numEngines: 4,
+    hasRetractableGear: true,
+    hasSlidingCanopy: false,
+    canopyLabel: 'Canopy (Fixed)',
+    canopyNote: 'B-17G flight deck uses fixed windscreens with side sliding storm panes.',
+    engineStartOrder: [1, 2, 0, 3],
+    wingspanUnits: 10.0,
+    propRadiusUnits: 0.48,
+    strutStrokeUnits: 0.14,
+    wingAreaFactor: 1.25,
+  },
+  spitfire: {
+    massKg: 3400,
+    maxRpm: 3000,
+    idleRpm: 680,
+    numEngines: 1,
+    hasRetractableGear: true,
+    hasSlidingCanopy: true,
+    canopyLabel: 'Canopy',
+    engineStartOrder: [0],
+    wingspanUnits: 8.2,
+    propRadiusUnits: 1.32,
+    strutStrokeUnits: 0.13,
+    wingAreaFactor: 1.0,
+  },
+  hurricane: {
+    massKg: 3550,
+    maxRpm: 2850,
+    idleRpm: 650,
+    numEngines: 1,
+    hasRetractableGear: true,
+    hasSlidingCanopy: true,
+    canopyLabel: 'Canopy',
+    engineStartOrder: [0],
+    wingspanUnits: 10.0,
+    propRadiusUnits: 1.38,
+    strutStrokeUnits: 0.14,
+    wingAreaFactor: 1.08,
+  },
+  'p51-mustang': {
+    massKg: 4580,
+    maxRpm: 3000,
+    idleRpm: 670,
+    numEngines: 1,
+    hasRetractableGear: true,
+    hasSlidingCanopy: true,
+    canopyLabel: 'Canopy',
+    engineStartOrder: [0],
+    wingspanUnits: 9.6,
+    propRadiusUnits: 1.36,
+    strutStrokeUnits: 0.14,
+    wingAreaFactor: 1.0,
+  },
+  bf109: {
+    massKg: 3150,
+    maxRpm: 2800,
+    idleRpm: 660,
+    numEngines: 1,
+    hasRetractableGear: true,
+    hasSlidingCanopy: true,
+    canopyLabel: 'Canopy (Hinged)',
+    engineStartOrder: [0],
+    wingspanUnits: 10.0,
+    propRadiusUnits: 1.32,
+    strutStrokeUnits: 0.13,
+    wingAreaFactor: 0.96,
+  },
+  fw190: {
+    massKg: 4400,
+    maxRpm: 2700,
+    idleRpm: 640,
+    numEngines: 1,
+    hasRetractableGear: true,
+    hasSlidingCanopy: true,
+    canopyLabel: 'Canopy',
+    engineStartOrder: [0],
+    wingspanUnits: 10.0,
+    propRadiusUnits: 1.35,
+    strutStrokeUnits: 0.15,
+    wingAreaFactor: 1.0,
+  },
+  'ju87-stuka': {
+    massKg: 5720,
+    maxRpm: 2600,
+    idleRpm: 610,
+    numEngines: 1,
+    hasRetractableGear: false,
+    fixedGearNote: 'Ju 87 Stuka featured permanent fixed spatted landing gear — demonstrating oleo strut bounce.',
+    hasSlidingCanopy: true,
+    canopyLabel: 'Canopy',
+    engineStartOrder: [0],
+    wingspanUnits: 10.0,
+    propRadiusUnits: 0.95,
+    strutStrokeUnits: 0.14,
+    wingAreaFactor: 1.12,
+  },
+  'a6m-zero': {
+    massKg: 2410,
+    maxRpm: 2750,
+    idleRpm: 620,
+    numEngines: 1,
+    hasRetractableGear: true,
+    hasSlidingCanopy: true,
+    canopyLabel: 'Canopy',
+    engineStartOrder: [0],
+    wingspanUnits: 10.0,
+    propRadiusUnits: 1.08,
+    strutStrokeUnits: 0.13,
+    wingAreaFactor: 1.08,
+  },
+};
+
+const _tmpBox = new THREE.Box3();
+const _tmpVec = new THREE.Vector3();
+const _tmpSize = new THREE.Vector3();
+
+function createPropBlurTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const c = size / 2;
+
+  ctx.clearRect(0, 0, size, size);
+
+  // Subtle radial spun-blade sweep
+  const ringGrad = ctx.createRadialGradient(c, c, size * 0.08, c, c, size * 0.49);
+  ringGrad.addColorStop(0.0, 'rgba(20, 22, 24, 0.0)');
+  ringGrad.addColorStop(0.22, 'rgba(30, 32, 34, 0.28)');
+  ringGrad.addColorStop(0.65, 'rgba(24, 26, 28, 0.22)');
+  ringGrad.addColorStop(0.87, 'rgba(36, 38, 40, 0.18)');
+  ringGrad.addColorStop(0.92, 'rgba(234, 179, 8, 0.34)'); // Subtle yellow safety tip ring
+  ringGrad.addColorStop(0.97, 'rgba(234, 179, 8, 0.12)');
+  ringGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = ringGrad;
+  ctx.beginPath();
+  ctx.arc(c, c, size * 0.49, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Four faint directional strobe arcs for realistic optical motion illusion
+  for (let i = 0; i < 4; i++) {
+    const start = (i * Math.PI) / 2 - 0.18;
+    const end = start + 0.36;
+    ctx.beginPath();
+    ctx.moveTo(c, c);
+    ctx.arc(c, c, size * 0.47, start, end);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(18, 20, 22, 0.22)';
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function addProceduralPropBlades(
+  bladeCount: number,
+  radius: number,
+  maxChord: number,
+  bladeColorHex: string,
+  hasConicalSpinner: boolean,
+  spinnerRadius: number,
+  spinnerLength: number,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  trackMat: <T extends THREE.Material>(m: T) => T
+): THREE.Group {
+  const g = new THREE.Group();
+
+  if (hasConicalSpinner) {
+    const lathePts: THREE.Vector2[] = [];
+    const segs = 12;
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs; // 0 = base at z=0, 1 = tip at z=spinnerLength
+      const r = spinnerRadius * Math.pow(1 - t, 0.72);
+      lathePts.push(new THREE.Vector2(Math.max(r, 0.002), t * spinnerLength));
+    }
+    const spinGeo = trackGeo(new THREE.LatheGeometry(lathePts, 24));
+    spinGeo.rotateX(Math.PI / 2); // align lathe Y along +Z forward
+    const spinMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#22262b',
+        roughness: 0.42,
+        metalness: 0.38,
+      })
+    );
+    const spinMesh = new THREE.Mesh(spinGeo, spinMat);
+    spinMesh.castShadow = true;
+    spinMesh.receiveShadow = true;
+    g.add(spinMesh);
+  }
+
+  const bladeMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: bladeColorHex,
+      roughness: 0.46,
+      metalness: 0.26,
+    })
+  );
+  const tipMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#eab308',
+      roughness: 0.52,
+      metalness: 0.12,
+    })
+  );
+
+  // Sculpted paddle blade profile along Y (0 -> radius)
+  const bladeLen = radius * 0.84;
+  const shape = new THREE.Shape();
+  shape.moveTo(-maxChord * 0.18, 0.06);
+  shape.bezierCurveTo(-maxChord * 0.52, bladeLen * 0.35, -maxChord * 0.46, bladeLen * 0.8, -maxChord * 0.14, bladeLen * 0.92);
+  shape.lineTo(maxChord * 0.14, bladeLen * 0.92);
+  shape.bezierCurveTo(maxChord * 0.48, bladeLen * 0.8, maxChord * 0.5, bladeLen * 0.35, maxChord * 0.18, 0.06);
+  shape.closePath();
+
+  const bladeGeo = trackGeo(
+    new THREE.ExtrudeGeometry(shape, {
+      depth: 0.022,
+      bevelEnabled: true,
+      bevelThickness: 0.006,
+      bevelSize: 0.006,
+      bevelSegments: 2,
+    })
+  );
+  bladeGeo.translate(0, 0, -0.011);
+
+  const tipGeo = trackGeo(new THREE.BoxGeometry(maxChord * 0.42, bladeLen * 0.1, 0.022));
+
+  for (let i = 0; i < bladeCount; i++) {
+    const holder = new THREE.Group();
+    holder.rotation.z = (i * Math.PI * 2) / bladeCount;
+
+    const blade = new THREE.Mesh(bladeGeo, bladeMat);
+    blade.rotation.y = 0.36; // Realistic constant-speed blade pitch twist
+    blade.castShadow = true;
+    holder.add(blade);
+
+    const tip = new THREE.Mesh(tipGeo, tipMat);
+    tip.position.set(0, bladeLen * 0.94, 0);
+    tip.rotation.y = 0.36;
+    tip.castShadow = true;
+    holder.add(tip);
+
+    g.add(holder);
+  }
+
+  return g;
+}
+
+function addProceduralMustangCanopy(
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  trackMat: <T extends THREE.Material>(m: T) => T,
+  isSoftwareGl: boolean
+): THREE.Group {
+  const canopy = new THREE.Group();
+  // Frame & glass fitted around frontCanopySeal (y ~0.48..0.94, z ~-0.08..1.26, width ±0.30)
+  const glassGeo = trackGeo(new THREE.SphereGeometry(0.31, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.56));
+  glassGeo.scale(0.95, 1.48, 2.28);
+  const glassMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: '#cfe3ee',
+      roughness: isSoftwareGl ? 0.12 : 0.07,
+      metalness: 0.05,
+      clearcoat: isSoftwareGl ? 0.35 : 0.92,
+      clearcoatRoughness: 0.07,
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false,
+      envMapIntensity: 1.4,
+      side: THREE.DoubleSide,
+    })
+  );
+  const bubble = new THREE.Mesh(glassGeo, glassMat);
+  bubble.position.set(0, 0.54, 0.54);
+  bubble.castShadow = false;
+  canopy.add(bubble);
+
+  // Lower metallic canopy sill frame sliding rail
+  const sillGeo = trackGeo(new THREE.TorusGeometry(0.3, 0.022, 8, 28));
+  sillGeo.rotateX(Math.PI / 2);
+  sillGeo.scale(0.96, 2.22, 1);
+  const sillMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#6b737b',
+      roughness: 0.44,
+      metalness: 0.55,
+    })
+  );
+  const sill = new THREE.Mesh(sillGeo, sillMat);
+  sill.position.set(0, 0.54, 0.54);
+  sill.castShadow = true;
+  canopy.add(sill);
+
+  return canopy;
+}
+
+function tuneMeshMaterial(
+  mesh: THREE.Mesh,
+  aircraftId: string,
+  isSoftwareGl: boolean,
+  disposableMats: THREE.Material[]
+) {
+  const lowerName = (mesh.name || '').toLowerCase();
+  const isGlass =
+    /vitre|verriere|glass|canopyglass|rain/.test(lowerName) &&
+    !/frame|tour|seal|handle|armour|release/.test(lowerName);
+  const isTire =
+    (/roue|wheel|tyre|tire/.test(lowerName) &&
+      !/door|well|fairing|hub|stop|strut|leg|pivit|arm|link|bolt/.test(lowerName)) ||
+    lowerName === 'tyre';
+  const isChromeStrut = /lowerstrut|axed2|axeg2|shaft|piston|scissors/.test(lowerName);
+  const isPropOrSpinner = /helice|prop|bol|spinner|prophub|sirene/.test(lowerName);
+
+  const srcMats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  const tuned = srcMats.map((orig) => {
+    if (!orig) return orig;
+    const std = orig as THREE.MeshStandardMaterial;
+    const origOpacity = typeof std.opacity === 'number' ? std.opacity : 1;
+    const matIsGlass = isGlass || (Boolean(std.transparent) && origOpacity < 0.9);
+
+    if (matIsGlass) {
+      const phys = new THREE.MeshPhysicalMaterial({
+        color: std.color ? std.color.clone() : new THREE.Color('#c8dce8'),
+        map: std.map || null,
+        roughness: isSoftwareGl ? 0.14 : 0.08,
+        metalness: 0.05,
+        clearcoat: isSoftwareGl ? 0.32 : 0.9,
+        clearcoatRoughness: 0.08,
+        transparent: true,
+        opacity: THREE.MathUtils.clamp(origOpacity < 0.9 ? origOpacity : 0.42, 0.28, 0.55),
+        depthWrite: false,
+        envMapIntensity: 1.35,
+        side: THREE.DoubleSide,
+      });
+      phys.userData.baseOpacity = phys.opacity;
+      phys.userData.isGlass = true;
+      disposableMats.push(phys);
+      return phys;
+    }
+
+    const cloned = std.clone();
+    if (cloned instanceof THREE.MeshStandardMaterial) {
+      if (isTire) {
+        cloned.roughness = Math.max(cloned.roughness, 0.88);
+        cloned.metalness = 0.04;
+        cloned.envMapIntensity = 0.32;
+        if (cloned.color.r + cloned.color.g + cloned.color.b < 0.08) {
+          cloned.color.set('#1b1d20');
+        }
+      } else if (isChromeStrut) {
+        cloned.metalness = 0.84;
+        cloned.roughness = 0.22;
+        cloned.envMapIntensity = 1.15;
+      } else if (isPropOrSpinner) {
+        cloned.roughness = THREE.MathUtils.clamp(cloned.roughness, 0.36, 0.52);
+        cloned.metalness = THREE.MathUtils.clamp(cloned.metalness, 0.22, 0.45);
+        cloned.envMapIntensity = 0.85;
+      } else if (aircraftId === 'p51-mustang') {
+        // Bare brushed aluminum Alclad fuselage/wings vs matte glare/panel accents
+        const lum = cloned.color.r * 0.3 + cloned.color.g * 0.59 + cloned.color.b * 0.11;
+        if (lum > 0.45) {
+          cloned.metalness = Math.max(cloned.metalness, 0.66);
+          cloned.roughness = THREE.MathUtils.clamp(cloned.roughness, 0.28, 0.42);
+          cloned.envMapIntensity = 0.98;
+        } else {
+          cloned.roughness = Math.max(cloned.roughness, 0.62);
+          cloned.metalness = Math.min(cloned.metalness, 0.22);
+          cloned.envMapIntensity = 0.65;
+        }
+      } else {
+        // Calibrated historical wartime matte/satin painted skin (avoids toy plastic sheen)
+        cloned.roughness = Math.max(cloned.roughness, 0.56);
+        cloned.metalness = Math.min(cloned.metalness, 0.28);
+        cloned.envMapIntensity = 0.65;
+      }
+      cloned.userData.baseOpacity = cloned.opacity;
+    }
+    disposableMats.push(cloned);
+    return cloned;
+  });
+
+  mesh.material = Array.isArray(mesh.material) ? tuned : tuned[0];
+  mesh.castShadow = !isGlass;
+  mesh.receiveShadow = true;
+}
+
+interface MeshEntry {
+  mesh: THREE.Mesh;
+  lowerName: string;
+  box: THREE.Box3;
+  center: THREE.Vector3;
+  size: THREE.Vector3;
+}
+
+export function buildAircraftMechanicalRig(
+  modelRoot: THREE.Group,
+  equipment: WwiiEquipment,
+  isSoftwareGl: boolean
+): AircraftMechanicalRig {
+  const id = equipment.id;
+  const spec = AIRCRAFT_PHYSICAL_SPECS[id] || AIRCRAFT_PHYSICAL_SPECS.spitfire;
+
+  const disposableGeo: THREE.BufferGeometry[] = [];
+  const disposableMat: THREE.Material[] = [];
+  const disposableTex: THREE.Texture[] = [];
+
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T) => {
+    disposableGeo.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T) => {
+    disposableMat.push(m);
+    return m;
+  };
+
+  // Ensure clean identity on modelRoot before re-pivoting
+  modelRoot.position.set(0, 0, 0);
+  modelRoot.rotation.set(0, 0, 0);
+  modelRoot.scale.set(1, 1, 1);
+  modelRoot.updateMatrixWorld(true);
+
+  const allMeshes: THREE.Mesh[] = [];
+  const entries: MeshEntry[] = [];
+
+  modelRoot.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      tuneMeshMaterial(obj, id, isSoftwareGl, disposableMat);
+      allMeshes.push(obj);
+      const box = new THREE.Box3().setFromObject(obj);
+      const center = new THREE.Vector3();
+      const size = new THREE.Vector3();
+      box.getCenter(center);
+      box.getSize(size);
+      entries.push({
+        mesh: obj,
+        lowerName: (obj.name || '').toLowerCase(),
+        box,
+        center,
+        size,
+      });
+    }
+  });
+
+  const usedForPivot = new Set<THREE.Mesh>();
+  const makePivot = (pivotPos: THREE.Vector3, parent: THREE.Object3D = modelRoot) => {
+    const g = new THREE.Group();
+    g.position.copy(pivotPos);
+    parent.add(g);
+    modelRoot.updateMatrixWorld(true);
+    return g;
+  };
+
+  const attachEntries = (list: MeshEntry[], targetGroup: THREE.Group) => {
+    list.forEach((e) => {
+      if (!usedForPivot.has(e.mesh)) {
+        usedForPivot.add(e.mesh);
+        targetGroup.attach(e.mesh);
+      }
+    });
+  };
+
+  const unionBox = (list: MeshEntry[]) => {
+    const b = new THREE.Box3();
+    list.forEach((e) => b.union(e.box));
+    return b;
+  };
+
+  // ---------------------------------------------------------------------------
+  // 1. RIG PROPELLERS (+ Synthesize Missing Fighter Blades + Motion Blur Discs)
+  // ---------------------------------------------------------------------------
+  const propBlurTex = createPropBlurTexture();
+  disposableTex.push(propBlurTex);
+
+  const propellers: PropellerRig[] = [];
+  const sirenProps: PropellerRig[] = [];
+
+  const createPropRigFromEntries = (
+    hubPos: THREE.Vector3,
+    solidEntries: MeshEntry[],
+    radius: number,
+    spinSign = 1,
+    extraGroup?: THREE.Group,
+    isSiren = false
+  ): PropellerRig => {
+    const pGroup = makePivot(hubPos, modelRoot);
+    attachEntries(solidEntries, pGroup);
+    if (extraGroup) pGroup.add(extraGroup);
+
+    const solidObjects: THREE.Object3D[] = solidEntries.map((e) => e.mesh);
+    if (extraGroup) solidObjects.push(extraGroup);
+
+    const discMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        map: propBlurTex,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    const discGeo = trackGeo(new THREE.CircleGeometry(radius * 1.02, 32));
+    const blurDiscMesh = new THREE.Mesh(discGeo, discMat);
+    // Offset slightly in Z toward blade plane
+    if (solidEntries.length > 0) {
+      const sb = unionBox(solidEntries);
+      const sz = (sb.min.z + sb.max.z) * 0.5;
+      blurDiscMesh.position.z = sz - hubPos.z;
+    } else {
+      blurDiscMesh.position.z = 0.04;
+    }
+    blurDiscMesh.visible = false;
+    pGroup.add(blurDiscMesh);
+
+    return {
+      group: pGroup,
+      radius,
+      hubWorldInRoot: hubPos.clone(),
+      solidObjects,
+      blurDiscMesh,
+      spinSign,
+      isSiren,
+    };
+  };
+
+  if (id === 'avro-lancaster' || id === 'b17') {
+    const suffixes = ['de', 'di', 'gi', 'ge'];
+    for (const suf of suffixes) {
+      const spinner = entries.find((e) => e.lowerName === `bol${suf}`);
+      const blades = entries.find((e) => e.lowerName === `helice${suf}`);
+      if (spinner) {
+        const radius = blades
+          ? Math.max(blades.size.x, blades.size.y) * 0.5
+          : spec.propRadiusUnits;
+        propellers.push(
+          createPropRigFromEntries(
+            spinner.center.clone(),
+            blades ? [spinner, blades] : [spinner],
+            radius,
+            1
+          )
+        );
+      }
+    }
+  } else if (id === 'spitfire') {
+    const hub = entries.find((e) => e.lowerName.includes('prophub'));
+    if (hub) {
+      const bladeRadius = spec.propRadiusUnits;
+      const blades = addProceduralPropBlades(
+        4,
+        bladeRadius,
+        0.2,
+        '#1d2023',
+        false,
+        0,
+        0,
+        trackGeo,
+        trackMat
+      );
+      blades.position.z = hub.box.min.z - hub.center.z + 0.14;
+      propellers.push(createPropRigFromEntries(hub.center.clone(), [hub], bladeRadius, 1, blades));
+    }
+  } else if (id === 'bf109') {
+    const hub = entries.find((e) => e.lowerName === 'prophub');
+    if (hub) {
+      const bladeRadius = spec.propRadiusUnits;
+      const blades = addProceduralPropBlades(
+        3,
+        bladeRadius,
+        0.24,
+        '#1f2722',
+        false,
+        0,
+        0,
+        trackGeo,
+        trackMat
+      );
+      blades.position.z = hub.box.min.z - hub.center.z + 0.15;
+      propellers.push(createPropRigFromEntries(hub.center.clone(), [hub], bladeRadius, -1, blades));
+    }
+  } else if (id === 'p51-mustang') {
+    const cowlRing = entries.find((e) => e.lowerName === 'cowlring');
+    const hubPos = cowlRing ? new THREE.Vector3(cowlRing.center.x, cowlRing.center.y, cowlRing.box.max.z) : new THREE.Vector3(0, 0.19, 4.07);
+    const bladeRadius = spec.propRadiusUnits;
+    const synthProp = addProceduralPropBlades(
+      4,
+      bladeRadius,
+      0.21,
+      '#1e2022',
+      true,
+      0.305,
+      0.56,
+      trackGeo,
+      trackMat
+    );
+    // Attach blades midway along spinner cone
+    synthProp.children.forEach((ch, idx) => {
+      if (idx > 0) ch.position.z = 0.21;
+    });
+    propellers.push(createPropRigFromEntries(hubPos, [], bladeRadius, 1, synthProp));
+  } else if (id === 'hurricane') {
+    const spinner = entries.find((e) => e.lowerName === 'spinner-cap');
+    const shaft = entries.find((e) => e.lowerName === 'shaft');
+    const bladeParts = entries.filter((e) => e.lowerName.startsWith('propeller'));
+    if (spinner) {
+      const parts = [spinner, ...(shaft ? [shaft] : []), ...bladeParts];
+      const radius = spec.propRadiusUnits;
+      propellers.push(createPropRigFromEntries(spinner.center.clone(), parts, radius, 1));
+    }
+  } else if (id === 'fw190') {
+    const hub = entries.find((e) => e.lowerName === 'prophub');
+    const blades = entries.find((e) => e.lowerName === 'prop');
+    if (hub) {
+      const radius = blades ? Math.max(blades.size.x, blades.size.y) * 0.5 : spec.propRadiusUnits;
+      propellers.push(
+        createPropRigFromEntries(hub.center.clone(), blades ? [hub, blades] : [hub], radius, -1)
+      );
+    }
+  } else if (id === 'ju87-stuka') {
+    const hub = entries.find((e) => e.lowerName === 'bol');
+    const blades = entries.find((e) => e.lowerName === 'helice');
+    if (hub) {
+      const radius = blades ? Math.max(blades.size.x, blades.size.y) * 0.5 : spec.propRadiusUnits;
+      propellers.push(
+        createPropRigFromEntries(hub.center.clone(), blades ? [hub, blades] : [hub], radius, 1)
+      );
+    }
+    const sirenHub = entries.find((e) => e.lowerName === 'bolsirene');
+    const sirenBlades = entries.find((e) => e.lowerName === 'helicesirene');
+    if (sirenHub) {
+      sirenProps.push(
+        createPropRigFromEntries(
+          sirenHub.center.clone(),
+          sirenBlades ? [sirenHub, sirenBlades] : [sirenHub],
+          0.11,
+          1,
+          undefined,
+          true
+        )
+      );
+    }
+  } else if (id === 'a6m-zero') {
+    const spinner = entries.find((e) => e.lowerName === 'spinner');
+    const blades = entries.find((e) => e.lowerName === 'propeller');
+    if (spinner) {
+      const radius = blades ? Math.max(blades.size.x, blades.size.y) * 0.5 : spec.propRadiusUnits;
+      propellers.push(
+        createPropRigFromEntries(
+          spinner.center.clone(),
+          blades ? [spinner, blades] : [spinner],
+          radius,
+          1
+        )
+      );
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. RIG LANDING GEAR (Unfold Pre-Retracted Fighters + Wheel Roll + Oleo Pistons)
+  // ---------------------------------------------------------------------------
+  const gears: GearAssemblyRig[] = [];
+
+  const registerGearSide = (
+    side: 'left' | 'right' | 'tail',
+    retractPivot: THREE.Vector3,
+    retractAxis: 'z' | 'x',
+    foldedAngle: number,
+    deployedAngle: number,
+    upperEntries: MeshEntry[],
+    lowerEntries: MeshEntry[],
+    wheelEntries: MeshEntry[],
+    wheelSpinAxis: 'x' | 'y',
+    wheelSpinSign: number,
+    doorConfig?: {
+      entries: MeshEntry[];
+      pivot: THREE.Vector3;
+      axis: 'z' | 'x';
+      openAngle: number;
+      closedAngle: number;
+    }
+  ) => {
+    const retractGroup = makePivot(retractPivot, modelRoot);
+    attachEntries(upperEntries, retractGroup);
+
+    const oleoGroup = makePivot(new THREE.Vector3(0, 0, 0), retractGroup);
+    attachEntries(lowerEntries, oleoGroup);
+
+    const wheelBox = unionBox(wheelEntries);
+    const wheelCenterWorld = new THREE.Vector3();
+    wheelBox.getCenter(wheelCenterWorld);
+    const wheelSize = new THREE.Vector3();
+    wheelBox.getSize(wheelSize);
+    const wheelRadius = Math.max(wheelSize.y, wheelSize.z) * 0.5;
+
+    const wheelLocalInOleo = wheelCenterWorld.clone().sub(retractPivot);
+    const wheelGroup = makePivot(wheelLocalInOleo, oleoGroup);
+    attachEntries(wheelEntries, wheelGroup);
+
+    let doorGroup: THREE.Group | undefined;
+    if (doorConfig && doorConfig.entries.length > 0) {
+      doorGroup = makePivot(doorConfig.pivot, modelRoot);
+      attachEntries(doorConfig.entries, doorGroup);
+    }
+
+    // Set retractGroup to deployed pose immediately to inspect true grounded contact!
+    if (retractAxis === 'z') retractGroup.rotation.z = deployedAngle;
+    else retractGroup.rotation.x = deployedAngle;
+    modelRoot.updateMatrixWorld(true);
+
+    const deployedWheelBox = unionBox(wheelEntries);
+    const deployedCenter = new THREE.Vector3();
+    deployedWheelBox.getCenter(deployedCenter);
+    const deployedSize = new THREE.Vector3();
+    deployedWheelBox.getSize(deployedSize);
+    const deployedRadius = Math.max(deployedSize.y, deployedSize.z) * 0.5;
+    const unscaledContactLocal = new THREE.Vector3(
+      deployedCenter.x,
+      deployedWheelBox.min.y,
+      deployedCenter.z
+    );
+
+    gears.push({
+      side,
+      retractGroup,
+      oleoGroup,
+      wheelGroup,
+      wheelSpinAxis,
+      wheelSpinSign,
+      wheelRadius: Math.max(deployedRadius, wheelRadius, 0.08),
+      foldedRetractAngleZ: foldedAngle,
+      deployedRetractAngleZ: deployedAngle,
+      retractAxis,
+      retractTargetAngle: foldedAngle,
+      doorGroup,
+      doorAxis: doorConfig?.axis,
+      doorOpenAngle: doorConfig?.openAngle,
+      doorClosedAngle: doorConfig?.closedAngle,
+      unscaledContactLocal,
+      unscaledCenterLocal: deployedCenter.clone(),
+    });
+  };
+
+  if (id === 'avro-lancaster') {
+    for (const side of ['left', 'right'] as const) {
+      const code = side === 'left' ? 'g' : 'd';
+      const upper = entries.filter((e) => e.lowerName === `axe${code}1` || e.lowerName === `axe${code}3` || e.lowerName === `axe${code}4`);
+      const lower = entries.filter((e) => e.lowerName === `axe${code}2`);
+      const wheels = entries.filter((e) => e.lowerName === `roue${code}`);
+      const doors = entries.filter((e) => e.lowerName.startsWith(`porte${code}`));
+      const ub = unionBox(upper);
+      const pivot = new THREE.Vector3((ub.min.x + ub.max.x) * 0.5, ub.max.y, 1.4);
+      registerGearSide(side, pivot, 'x', 1.48, 0, upper, lower, wheels, 'x', 1, {
+        entries: doors,
+        pivot: new THREE.Vector3(side === 'left' ? 1.28 : -1.28, -0.15, 1.05),
+        axis: 'z',
+        openAngle: 0,
+        closedAngle: side === 'left' ? -1.45 : 1.45,
+      });
+    }
+    const tailWheel = entries.filter((e) => e.lowerName === 'rouea');
+    const tailStrut = entries.filter((e) => e.lowerName === 'axea');
+    if (tailWheel.length) {
+      registerGearSide('tail', new THREE.Vector3(0, -0.12, -2.42), 'x', 0, 0, [], tailStrut, tailWheel, 'x', 1);
+    }
+  } else if (id === 'b17') {
+    for (const side of ['left', 'right'] as const) {
+      const code = side === 'left' ? 'g' : 'd';
+      const upper = entries.filter((e) => e.lowerName === `axe${code}` || e.lowerName === `axe${code}3`);
+      const lower = entries.filter((e) => e.lowerName === `axe${code}2`);
+      const wheels = entries.filter((e) => e.lowerName === `roue${code}`);
+      const doors = entries.filter((e) => e.lowerName === `porte${code}`);
+      const pivot = new THREE.Vector3(side === 'left' ? 0.96 : -0.96, -0.49, 1.72);
+      registerGearSide(side, pivot, 'x', -1.32, 0, upper, lower, wheels, 'x', 1, {
+        entries: doors,
+        pivot: new THREE.Vector3(0, -0.66, 1.35),
+        axis: 'z',
+        openAngle: 0,
+        closedAngle: side === 'left' ? -1.3 : 1.3,
+      });
+    }
+    const tailWheel = entries.filter((e) => e.lowerName === 'rouea');
+    const tailStrut = entries.filter((e) => e.lowerName === 'axea');
+    if (tailWheel.length) {
+      registerGearSide('tail', new THREE.Vector3(0, -0.55, -1.86), 'x', 0, 0, [], tailStrut, tailWheel, 'x', 1);
+    }
+  } else if (id === 'hurricane') {
+    const mainLeftWheel = entries.filter((e) => (e.lowerName === 'tyre' || e.lowerName === 'hub') && e.center.x > 0.3);
+    const mainRightWheel = entries.filter((e) => (e.lowerName === 'tyre' || e.lowerName === 'hub') && e.center.x < -0.3);
+    const leftUpper = entries.filter((e) => (e.lowerName === 'leg-upper' || e.lowerName === 'radius-arm') && e.center.x > 0.3);
+    const rightUpper = entries.filter((e) => (e.lowerName === 'leg-upper' || e.lowerName === 'radius-arm') && e.center.x < -0.3);
+    const leftLower = entries.filter((e) => e.lowerName === 'leg-lower-l');
+    const rightLower = entries.filter((e) => e.lowerName === 'leg-lower-r');
+    const leftDoors = entries.filter((e) => e.lowerName.startsWith('door-') && e.center.x > 0.1);
+    const rightDoors = entries.filter((e) => e.lowerName.startsWith('door-') && e.center.x < -0.1);
+    registerGearSide('left', new THREE.Vector3(1.05, -0.36, 1.84), 'z', -1.44, 0, leftUpper, leftLower, mainLeftWheel, 'x', 1, {
+      entries: leftDoors,
+      pivot: new THREE.Vector3(1.05, -0.45, 1.6),
+      axis: 'z',
+      openAngle: 0,
+      closedAngle: -1.38,
+    });
+    registerGearSide('right', new THREE.Vector3(-1.05, -0.36, 1.84), 'z', 1.44, 0, rightUpper, rightLower, mainRightWheel, 'x', 1, {
+      entries: rightDoors,
+      pivot: new THREE.Vector3(-1.05, -0.45, 1.6),
+      axis: 'z',
+      openAngle: 0,
+      closedAngle: 1.38,
+    });
+    const tailWheel = entries.filter((e) => (e.lowerName === 'tyre' || e.lowerName === 'hub') && e.center.z < -2.0);
+    const tailLower = entries.filter((e) => (e.lowerName === 'arm' || e.lowerName === 'strut') && e.center.z < -2.0);
+    if (tailWheel.length) {
+      registerGearSide('tail', new THREE.Vector3(0, -0.22, -2.85), 'x', 0, 0, [], tailLower, tailWheel, 'x', 1);
+    }
+  } else if (id === 'p51-mustang') {
+    for (const side of ['left', 'right'] as const) {
+      const cap = side === 'left' ? 'left' : 'right';
+      const upper = entries.filter((e) => e.lowerName.includes('upper') && e.lowerName.includes(cap));
+      const lower = entries.filter(
+        (e) =>
+          (e.lowerName.includes('lower') ||
+            e.lowerName.includes('outerdoor') ||
+            e.lowerName.includes('geardoor')) &&
+          !e.lowerName.includes('inner') &&
+          !e.lowerName.includes('glass') &&
+          e.lowerName.includes(cap)
+      );
+      const wheels = entries.filter((e) => e.lowerName === `mainwheel${cap}`);
+      const innerDoors = entries.filter((e) => e.lowerName === `innergeardoor${cap}`);
+      const pivot = new THREE.Vector3(side === 'left' ? 1.54 : -1.54, -0.24, 1.98);
+      registerGearSide(
+        side,
+        pivot,
+        'z',
+        side === 'left' ? -1.48 : 1.48,
+        0,
+        upper,
+        lower,
+        wheels,
+        'x',
+        1,
+        {
+          entries: innerDoors,
+          pivot: new THREE.Vector3(side === 'left' ? 0.05 : -0.05, -0.52, 1.88),
+          axis: 'z',
+          openAngle: 0,
+          closedAngle: side === 'left' ? 1.5 : -1.5,
+        }
+      );
+    }
+    const tailWheel = entries.filter((e) => e.lowerName === 'tailwheel');
+    const tailStrut = entries.filter((e) => /tailwheel(knuckle|spinle|oleo)/.test(e.lowerName));
+    if (tailWheel.length) {
+      registerGearSide('tail', new THREE.Vector3(0, 0.08, -2.2), 'x', 0, 0, [], tailStrut, tailWheel, 'x', 1);
+    }
+  } else if (id === 'ju87-stuka') {
+    // Historically FIXED spatted gear — never retracts!
+    for (const side of ['left', 'right'] as const) {
+      const code = side === 'left' ? 'g' : 'd';
+      const spat = entries.filter((e) => e.lowerName === `cache${code}` || e.lowerName === `troucache${code}`);
+      const wheels = entries.filter((e) => e.lowerName === `roue${code}`);
+      const pivot = new THREE.Vector3(side === 'left' ? 1.16 : -1.16, -0.46, 1.65);
+      registerGearSide(side, pivot, 'z', 0, 0, [], spat, wheels, 'x', 1);
+    }
+    const tailWheel = entries.filter((e) => e.lowerName === 'rouea');
+    const tailStrut = entries.filter((e) => e.lowerName === 'axea');
+    if (tailWheel.length) {
+      registerGearSide('tail', new THREE.Vector3(0, -0.06, -3.28), 'x', 0, 0, [], tailStrut, tailWheel, 'x', 1);
+    }
+  } else if (id === 'spitfire') {
+    // Initially folded flat inside wing wells in GLB -> rotate down -82° (L) / +82° (R) around Z
+    for (const side of ['left', 'right'] as const) {
+      const s = side === 'left' ? '.l' : '.r';
+      const struts = entries.filter((e) => e.lowerName === `gear${s}`);
+      const wheels = entries.filter((e) => e.lowerName.startsWith('wheel') && e.lowerName.endsWith(s));
+      const pivot = new THREE.Vector3(side === 'left' ? 0.49 : -0.49, -0.74, 1.32);
+      registerGearSide(side, pivot, 'z', 0, side === 'left' ? -1.43 : 1.43, [], struts, wheels, 'y', side === 'left' ? -1 : 1);
+    }
+    const tailWheel = entries.filter((e) => e.lowerName.startsWith('tailwheel'));
+    const tailStrut = entries.filter((e) => e.lowerName.startsWith('tailgear'));
+    if (tailWheel.length) {
+      registerGearSide('tail', new THREE.Vector3(0, -0.36, -3.15), 'x', 0, 0, [], tailStrut, tailWheel, 'x', 1);
+    }
+  } else if (id === 'bf109') {
+    // Initially folded in GLB -> unfold downward -62° (L) / +62° (R)
+    for (const side of ['left', 'right'] as const) {
+      const s = side === 'left' ? '.l' : '.r';
+      const struts = entries.filter((e) => e.lowerName === `gear1${s}`);
+      const wheels = entries.filter((e) => (e.lowerName === `wheel1${s}` || e.lowerName === `wheel2${s}`));
+      const doors = entries.filter((e) => e.lowerName === `geardoor2${s}`);
+      const pivot = new THREE.Vector3(side === 'left' ? 0.3 : -0.3, -0.87, 1.94);
+      registerGearSide(
+        side,
+        pivot,
+        'z',
+        0,
+        side === 'left' ? -1.08 : 1.08,
+        [],
+        struts,
+        wheels,
+        'y',
+        side === 'left' ? -1 : 1,
+        {
+          entries: doors,
+          pivot,
+          axis: 'z',
+          openAngle: side === 'left' ? -1.08 : 1.08,
+          closedAngle: 0,
+        }
+      );
+    }
+    const tailWheel = entries.filter((e) => e.lowerName === 'tailwheel');
+    const tailStrut = entries.filter((e) => e.lowerName === 'tailgear');
+    if (tailWheel.length) {
+      registerGearSide('tail', new THREE.Vector3(0, -0.32, -3.45), 'x', 0, 0, [], tailStrut, tailWheel, 'x', 1);
+    }
+  } else if (id === 'fw190') {
+    // Outboard hinged inward in GLB -> unfold downward +78° (L) / -78° (R)
+    for (const side of ['left', 'right'] as const) {
+      const s = side === 'left' ? '.l' : '.r';
+      const struts = entries.filter((e) => e.lowerName === `gear${s}`);
+      const wheels = entries.filter((e) => e.lowerName === `wheel${s}` || e.lowerName === `stopwheel${s}`);
+      const doors = entries.filter((e) => e.lowerName.startsWith('wheeldoor1') && e.lowerName.includes(s));
+      const pivot = new THREE.Vector3(side === 'left' ? 1.96 : -1.96, -0.75, 2.24);
+      registerGearSide(
+        side,
+        pivot,
+        'z',
+        0,
+        side === 'left' ? 1.36 : -1.36,
+        [],
+        struts,
+        wheels,
+        'y',
+        side === 'left' ? 1 : -1,
+        {
+          entries: doors,
+          pivot,
+          axis: 'z',
+          openAngle: side === 'left' ? 1.36 : -1.36,
+          closedAngle: 0,
+        }
+      );
+    }
+    const tailWheel = entries.filter((e) => e.lowerName === 'tailwheel');
+    const tailStrut = entries.filter((e) => e.lowerName.startsWith('tailgear'));
+    if (tailWheel.length) {
+      registerGearSide('tail', new THREE.Vector3(0, -0.45, -3.48), 'x', 0, 0, [], tailStrut, tailWheel, 'x', 1);
+    }
+  } else if (id === 'a6m-zero') {
+    // Outboard hinged inward in GLB -> unfold downward +82° (L) / -82° (R)
+    for (const side of ['left', 'right'] as const) {
+      const pre = side === 'left' ? 'l' : 'r';
+      const struts = entries.filter((e) => e.lowerName === `${pre}strut`);
+      const wheels = entries.filter((e) => e.lowerName === `${pre}wheel`);
+      const doors = entries.filter((e) => e.lowerName === `${pre}gdoor`);
+      const pivot = new THREE.Vector3(side === 'left' ? 1.5 : -1.5, -0.62, 2.03);
+      registerGearSide(
+        side,
+        pivot,
+        'z',
+        0,
+        side === 'left' ? 1.43 : -1.43,
+        [],
+        struts,
+        wheels,
+        'y',
+        side === 'left' ? 1 : -1,
+        {
+          entries: doors,
+          pivot,
+          axis: 'z',
+          openAngle: side === 'left' ? 1.43 : -1.43,
+          closedAngle: 0,
+        }
+      );
+    }
+    const tailStrut = entries.filter((e) => e.lowerName === 'rrstrut');
+    if (tailStrut.length) {
+      const tb = unionBox(tailStrut);
+      const tc = new THREE.Vector3();
+      tb.getCenter(tc);
+      gears.push({
+        side: 'tail',
+        retractGroup: makePivot(tc, modelRoot),
+        oleoGroup: makePivot(new THREE.Vector3(), modelRoot),
+        wheelGroup: makePivot(new THREE.Vector3(), modelRoot),
+        wheelSpinAxis: 'x',
+        wheelSpinSign: 1,
+        wheelRadius: 0.08,
+        foldedRetractAngleZ: 0,
+        deployedRetractAngleZ: 0,
+        retractAxis: 'x',
+        retractTargetAngle: 0,
+        unscaledContactLocal: new THREE.Vector3(tc.x, tb.min.y, tc.z),
+        unscaledCenterLocal: new THREE.Vector3(tc.x, tb.min.y + 0.08, tc.z),
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. SOLVE EXACT 3-POINT TAILDRAGGER STANCE (Main Wheels & Tailwheel Flush on y=0)
+  // ---------------------------------------------------------------------------
+  modelRoot.updateMatrixWorld(true);
+  const leftGear = gears.find((g) => g.side === 'left');
+  const rightGear = gears.find((g) => g.side === 'right');
+  const tailGear = gears.find((g) => g.side === 'tail');
+
+  const mainCenters: THREE.Vector3[] = [];
+  const mainRadii: number[] = [];
+  if (leftGear) {
+    mainCenters.push(leftGear.unscaledCenterLocal);
+    mainRadii.push(leftGear.wheelRadius);
+  }
+  if (rightGear) {
+    mainCenters.push(rightGear.unscaledCenterLocal);
+    mainRadii.push(rightGear.wheelRadius);
+  }
+
+  let restPitchRad = -0.18;
+  let restHeightY = 1.1;
+  let mainWheelContactZ = 1.4;
+  let tailWheelContactZ = -3.0;
+  let wheelTrackHalfX = 1.1;
+  let mainWheelRadius = 0.28;
+  let tailWheelRadius = 0.1;
+
+  if (mainCenters.length > 0) {
+    const avgMainCenterY = mainCenters.reduce((s, v) => s + v.y, 0) / mainCenters.length;
+    const avgMainCenterZ = mainCenters.reduce((s, v) => s + v.z, 0) / mainCenters.length;
+    mainWheelRadius = mainRadii.reduce((s, v) => s + v, 0) / mainRadii.length;
+    mainWheelContactZ = avgMainCenterZ;
+    wheelTrackHalfX = Math.max(
+      0.55,
+      mainCenters.reduce((s, v) => s + Math.abs(v.x), 0) / mainCenters.length
+    );
+
+    if (tailGear) {
+      const tailCY = tailGear.unscaledCenterLocal.y;
+      const tailCZ = tailGear.unscaledCenterLocal.z;
+      tailWheelRadius = tailGear.wheelRadius;
+      tailWheelContactZ = tailCZ;
+
+      // Exact Newton solver so world bottom of spherical tire (rotated center.y - r) aligns main & tail at y = 0!
+      let theta = Math.atan2(
+        avgMainCenterY - mainWheelRadius - (tailCY - tailWheelRadius),
+        avgMainCenterZ - tailCZ
+      );
+      for (let it = 0; it < 5; it++) {
+        const c = Math.cos(theta);
+        const s = Math.sin(theta);
+        const ym = avgMainCenterY * c - avgMainCenterZ * s - mainWheelRadius;
+        const yt = tailCY * c - tailCZ * s - tailWheelRadius;
+        const diff = ym - yt;
+        const dDiff = (-avgMainCenterY + tailCY) * s + (-avgMainCenterZ + tailCZ) * c;
+        if (Math.abs(dDiff) > 1e-4) theta -= diff / dDiff;
+      }
+      restPitchRad = THREE.MathUtils.clamp(theta, -0.34, -0.04);
+      const yMainWorld =
+        avgMainCenterY * Math.cos(restPitchRad) -
+        avgMainCenterZ * Math.sin(restPitchRad) -
+        mainWheelRadius;
+      restHeightY = -yMainWorld;
+    } else {
+      restPitchRad = -0.16;
+      const yMainWorld =
+        avgMainCenterY * Math.cos(restPitchRad) -
+        avgMainCenterZ * Math.sin(restPitchRad) -
+        mainWheelRadius;
+      restHeightY = -yMainWorld;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. RIG CONTROL SURFACES (Leading-Edge Hinge Lines!)
+  // ---------------------------------------------------------------------------
+  const controls: ControlSurfaceRig[] = [];
+  const rigSurfaceGroup = (
+    list: MeshEntry[],
+    kind: ControlSurfaceRig['kind'],
+    axis: 'x' | 'y' | 'z',
+    sign: number,
+    hingeFrontEdge: 'maxZ' | 'minZ' | 'center'
+  ) => {
+    if (list.length === 0) return;
+    const b = unionBox(list);
+    const pivot = new THREE.Vector3();
+    b.getCenter(pivot);
+    if (hingeFrontEdge === 'maxZ') pivot.z = b.max.z;
+    else if (hingeFrontEdge === 'minZ') pivot.z = b.min.z;
+    const g = makePivot(pivot, modelRoot);
+    attachEntries(list, g);
+    controls.push({ group: g, axis, sign, kind, restPos: pivot.clone() });
+  };
+
+  // Helper clusterer separating port (+X) vs starboard (-X) when meshes share generic names (e.g. Hurricane)
+  const addControlMatches = (
+    matcher: (name: string) => boolean,
+    kindBase: 'aileron' | 'flap' | 'elevator' | 'rudder' | 'diveBrake' | 'slat'
+  ) => {
+    const matched = entries.filter((e) => !usedForPivot.has(e.mesh) && matcher(e.lowerName));
+    if (matched.length === 0) return;
+    if (kindBase === 'aileron') {
+      rigSurfaceGroup(matched.filter((e) => e.center.x > 0), 'aileronLeft', 'x', 1, 'maxZ');
+      rigSurfaceGroup(matched.filter((e) => e.center.x < 0), 'aileronRight', 'x', -1, 'maxZ');
+    } else if (kindBase === 'flap') {
+      // Cluster flaps if multiple segments exist, port & starboard separately
+      rigSurfaceGroup(matched.filter((e) => e.center.x > 0), 'flap', 'x', 1, 'maxZ');
+      rigSurfaceGroup(matched.filter((e) => e.center.x < 0), 'flap', 'x', 1, 'maxZ');
+      const centerFlap = matched.filter((e) => Math.abs(e.center.x) <= 0.05);
+      rigSurfaceGroup(centerFlap, 'flap', 'x', 1, 'maxZ');
+    } else if (kindBase === 'elevator') {
+      rigSurfaceGroup(matched, 'elevator', 'x', 1, 'maxZ');
+    } else if (kindBase === 'rudder') {
+      if (id === 'avro-lancaster') {
+        rigSurfaceGroup(matched.filter((e) => e.center.x > 0), 'rudder', 'y', 1, 'maxZ');
+        rigSurfaceGroup(matched.filter((e) => e.center.x < 0), 'rudder', 'y', 1, 'maxZ');
+      } else {
+        rigSurfaceGroup(matched, 'rudder', 'y', 1, 'maxZ');
+      }
+    } else if (kindBase === 'diveBrake') {
+      rigSurfaceGroup(matched.filter((e) => e.center.x > 0), 'diveBrake', 'x', 1, 'center');
+      rigSurfaceGroup(matched.filter((e) => e.center.x < 0), 'diveBrake', 'x', 1, 'center');
+    } else if (kindBase === 'slat') {
+      rigSurfaceGroup(matched.filter((e) => e.center.x > 0), 'slat', 'z', 1, 'center');
+      rigSurfaceGroup(matched.filter((e) => e.center.x < 0), 'slat', 'z', 1, 'center');
+    }
+  };
+
+  addControlMatches((n) => n.includes('aileron') && !n.includes('tab') && !n.includes('linkage'), 'aileron');
+  addControlMatches((n) => (n.includes('flap') || n.includes('volet')) && !n.includes('cool') && !n.includes('indicator'), 'flap');
+  addControlMatches((n) => (n.includes('elevator') || n === 'profondeur') && !n.includes('tab') && !n.includes('rod'), 'elevator');
+  addControlMatches((n) => (n.includes('rudder') || n.startsWith('direction')) && !n.includes('tab') && !n.includes('rod') && !n.includes('fairing'), 'rudder');
+  if (id === 'ju87-stuka') {
+    addControlMatches((n) => n === 'freind' || n === 'freing', 'diveBrake');
+  }
+  if (id === 'bf109') {
+    addControlMatches((n) => n.startsWith('slat.'), 'slat');
+  }
+
+  // ---------------------------------------------------------------------------
+  // 5. RIG CANOPIES (Sliding Rail vs Starboard Sill Hinge vs Fixed Greenhouse)
+  // ---------------------------------------------------------------------------
+  const canopy: CanopyRig = { kind: spec.hasSlidingCanopy ? 'slideZ' : 'fixed', slideGroups: [] };
+
+  if (id === 'spitfire') {
+    const hood = entries.filter((e) => e.lowerName === 'canopyframe' || e.lowerName === 'canopyglass');
+    if (hood.length) {
+      const b = unionBox(hood);
+      const p = new THREE.Vector3();
+      b.getCenter(p);
+      const g = makePivot(p, modelRoot);
+      attachEntries(hood, g);
+      canopy.slideGroups.push({ group: g, restPos: p.clone(), travelZ: -0.44 });
+    }
+    const door = entries.filter((e) => e.lowerName === 'cockpitdoor');
+    if (door.length) {
+      const p = new THREE.Vector3(0.28, -0.15, 0.34);
+      const g = makePivot(p, modelRoot);
+      attachEntries(door, g);
+      canopy.doorGroup = { group: g, openAngleZ: -1.35 };
+    }
+  } else if (id === 'hurricane') {
+    const hood = entries.filter((e) => e.lowerName.startsWith('canopy-main') || e.lowerName === 'canopy-handle');
+    if (hood.length) {
+      const p = new THREE.Vector3();
+      unionBox(hood).getCenter(p);
+      const g = makePivot(p, modelRoot);
+      attachEntries(hood, g);
+      canopy.slideGroups.push({ group: g, restPos: p.clone(), travelZ: -0.52 });
+    }
+  } else if (id === 'fw190') {
+    const hood = entries.filter((e) => e.lowerName === 'canopy' || e.lowerName === 'canopyglass');
+    if (hood.length) {
+      const p = new THREE.Vector3();
+      unionBox(hood).getCenter(p);
+      const g = makePivot(p, modelRoot);
+      attachEntries(hood, g);
+      canopy.slideGroups.push({ group: g, restPos: p.clone(), travelZ: -0.48 });
+    }
+  } else if (id === 'ju87-stuka') {
+    const hood = entries.filter((e) => e.lowerName === 'verriere' || e.lowerName === 'verrieretransp');
+    if (hood.length) {
+      const p = new THREE.Vector3();
+      unionBox(hood).getCenter(p);
+      const g = makePivot(p, modelRoot);
+      attachEntries(hood, g);
+      canopy.slideGroups.push({ group: g, restPos: p.clone(), travelZ: -0.46 });
+    }
+  } else if (id === 'a6m-zero') {
+    const hood = entries.filter((e) => e.lowerName === 'canopy');
+    if (hood.length) {
+      const p = new THREE.Vector3();
+      unionBox(hood).getCenter(p);
+      const g = makePivot(p, modelRoot);
+      attachEntries(hood, g);
+      canopy.slideGroups.push({ group: g, restPos: p.clone(), travelZ: -0.48 });
+    }
+  } else if (id === 'bf109') {
+    const hood = entries.filter((e) => e.lowerName === 'canopy_g10' || e.lowerName === 'canopyglass_g10');
+    if (hood.length) {
+      canopy.kind = 'hingeZ';
+      const b = unionBox(hood);
+      const hingePos = new THREE.Vector3(b.min.x + 0.01, b.min.y + 0.04, (b.min.z + b.max.z) * 0.5);
+      const g = makePivot(hingePos, modelRoot);
+      attachEntries(hood, g);
+      canopy.hingeGroup = { group: g, openAngleZ: 1.52 };
+    }
+  } else if (id === 'p51-mustang') {
+    const synthCanopy = addProceduralMustangCanopy(trackGeo, trackMat, isSoftwareGl);
+    const g = makePivot(new THREE.Vector3(0, 0, 0), modelRoot);
+    g.add(synthCanopy);
+    synthCanopy.traverse((ch) => {
+      if (ch instanceof THREE.Mesh) {
+        allMeshes.push(ch);
+      }
+    });
+    canopy.slideGroups.push({ group: g, restPos: new THREE.Vector3(0, 0, 0), travelZ: -0.52 });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6. WRAP IN PHYSICS RIG PARENT & RESOLVE DYNAMIC TRACKED ANCHORS FOR PINS
+  // ---------------------------------------------------------------------------
+  const physicsRoot = new THREE.Group();
+  modelRoot.rotation.x = restPitchRad;
+  modelRoot.position.y = restHeightY;
+  physicsRoot.add(modelRoot);
+  physicsRoot.updateMatrixWorld(true);
+
+  // Resolve Component Explorer anchors that ride WITH their parent mesh dynamically!
+  const componentMap: Record<string, ComponentGeometryData> = {};
+  const postEntries = allMeshes.map((mesh) => {
+    const box = new THREE.Box3().setFromObject(mesh);
+    const center = new THREE.Vector3();
+    box.getCenter(center);
+    return {
+      mesh,
+      lowerName: (mesh.name || '').toLowerCase(),
+      box,
+      center,
+    };
+  });
+
+  equipment.components.forEach((comp: WwiiEquipmentComponent) => {
+    const keywords = (comp.meshKeywords || []).map((k) => k.toLowerCase());
+    const matched = keywords.length
+      ? postEntries.filter((e) => keywords.some((kw) => e.lowerName.includes(kw)))
+      : [];
+
+    if (matched.length === 0) {
+      const anchorObj = new THREE.Object3D();
+      anchorObj.position.set(
+        comp.anchor3D[0] * 1.15,
+        comp.anchor3D[1] * 1.15 + restHeightY,
+        comp.anchor3D[2] * 1.15
+      );
+      physicsRoot.add(anchorObj);
+      componentMap[comp.id] = {
+        meshes: [],
+        anchorObj,
+        focusRadius: 1.25,
+      };
+      return;
+    }
+
+    matched.forEach((m) => {
+      if (!m.mesh.userData.componentId) m.mesh.userData.componentId = comp.id;
+    });
+
+    const positiveCluster = matched.filter((m) => m.center.x > 0.25);
+    const anchorSource =
+      Math.abs(comp.anchor3D[0]) > 0.35 && positiveCluster.length > 0 ? positiveCluster : matched;
+
+    const clusterBox = new THREE.Box3();
+    anchorSource.forEach((m) => clusterBox.union(m.box));
+    const centerWorld = new THREE.Vector3();
+    clusterBox.getCenter(centerWorld);
+    const size = new THREE.Vector3();
+    clusterBox.getSize(size);
+    centerWorld.y += Math.min(size.y * 0.22, 0.16);
+
+    const anchorObj = new THREE.Object3D();
+    physicsRoot.worldToLocal(centerWorld);
+    anchorObj.position.copy(centerWorld);
+    physicsRoot.add(anchorObj);
+
+    componentMap[comp.id] = {
+      meshes: matched.map((m) => m.mesh),
+      anchorObj,
+      focusRadius: Math.max(size.length() * 0.52, 0.95),
+    };
+  });
+
+  // ---------------------------------------------------------------------------
+  // 7. ZERO-GC RUNTIME VISUAL STATE APPLICATION
+  // ---------------------------------------------------------------------------
+  const applyVisualState = (state: AircraftSimVisualState) => {
+    physicsRoot.position.copy(state.position);
+    physicsRoot.quaternion.copy(state.quaternion);
+
+    // Subtle airframe micro-tremor from piston engine idle/run-up vibration
+    const vibX =
+      state.engineShakeAmp > 0.0001
+        ? Math.sin(state.timeSec * 46.0) * state.engineShakeAmp * 0.0035
+        : 0;
+    const vibY =
+      state.engineShakeAmp > 0.0001
+        ? Math.cos(state.timeSec * 61.0) * state.engineShakeAmp * 0.0042
+        : 0;
+    modelRoot.position.set(vibX, restHeightY + vibY, 0);
+    modelRoot.rotation.set(restPitchRad, 0, state.engineShakeAmp * Math.sin(state.timeSec * 39) * 0.004);
+
+    // Main propellers + RPM-driven motion blur disc
+    for (let i = 0; i < propellers.length; i++) {
+      const prop = propellers[i];
+      const ang = state.propAnglesRad[i] ?? state.propAnglesRad[0] ?? 0;
+      const rpm = state.propRpms[i] ?? state.propRpms[0] ?? 0;
+      prop.group.rotation.z = ang * prop.spinSign;
+
+      const blur01 = THREE.MathUtils.clamp((rpm - 360) / 1350, 0, 1);
+      const discMat = prop.blurDiscMesh.material as THREE.MeshBasicMaterial;
+      if (blur01 > 0.02) {
+        prop.blurDiscMesh.visible = true;
+        discMat.opacity = blur01 * 0.72;
+        prop.blurDiscMesh.rotation.z = -ang * prop.spinSign * 0.35;
+      } else {
+        prop.blurDiscMesh.visible = false;
+        discMat.opacity = 0;
+      }
+    }
+
+    // Stuka wing siren prop
+    for (let i = 0; i < sirenProps.length; i++) {
+      sirenProps[i].group.rotation.z = state.sirenAngleRad;
+    }
+
+    // Landing gear retract/extend, door cycle, wheel roll, oleo compression stroke
+    const gDep = THREE.MathUtils.clamp(state.gearDeploy01, 0, 1);
+    // Doors open slightly ahead of strut motion
+    const doorT = THREE.MathUtils.clamp(gDep * 1.65, 0, 1);
+    for (let i = 0; i < gears.length; i++) {
+      const gear = gears[i];
+      const ang = THREE.MathUtils.lerp(
+        gear.foldedRetractAngleZ,
+        gear.deployedRetractAngleZ,
+        gDep
+      );
+      if (gear.retractAxis === 'z') gear.retractGroup.rotation.z = ang;
+      else gear.retractGroup.rotation.x = ang;
+
+      if (gear.doorGroup && gear.doorAxis) {
+        const dAng = THREE.MathUtils.lerp(
+          gear.doorClosedAngle ?? 0,
+          gear.doorOpenAngle ?? 0,
+          doorT
+        );
+        if (gear.doorAxis === 'z') gear.doorGroup.rotation.z = dAng;
+        else gear.doorGroup.rotation.x = dAng;
+      }
+
+      const comp01 =
+        gear.side === 'left'
+          ? state.leftOleoCompress01
+          : gear.side === 'right'
+            ? state.rightOleoCompress01
+            : state.tailOleoCompress01;
+      const stroke = comp01 * spec.strutStrokeUnits * gDep;
+      if (gear.retractAxis === 'z' && gear.deployedRetractAngleZ !== 0) {
+        // Folded-then-unfolded struts have vertical oleo aligned near local ±X depending on angle
+        gear.oleoGroup.position.set(0, 0, 0);
+        // Move vertically in aircraft space approximated smoothly on Y when deployed:
+        gear.oleoGroup.position.y = stroke * Math.cos(gear.deployedRetractAngleZ);
+        gear.oleoGroup.position.x = -stroke * Math.sin(gear.deployedRetractAngleZ);
+      } else {
+        gear.oleoGroup.position.set(0, stroke, 0);
+      }
+
+      const wAng =
+        gear.side === 'left'
+          ? state.leftWheelAngleRad
+          : gear.side === 'right'
+            ? state.rightWheelAngleRad
+            : state.tailWheelAngleRad;
+      if (gear.wheelSpinAxis === 'y') {
+        gear.wheelGroup.rotation.y = wAng * gear.wheelSpinSign;
+      } else {
+        gear.wheelGroup.rotation.x = wAng * gear.wheelSpinSign;
+      }
+    }
+
+    // Control surfaces
+    for (let i = 0; i < controls.length; i++) {
+      const c = controls[i];
+      let val = 0;
+      if (c.kind === 'aileronLeft') val = state.aileronAngleRad * c.sign;
+      else if (c.kind === 'aileronRight') val = state.aileronAngleRad * c.sign;
+      else if (c.kind === 'flap') val = state.flapAngleRad * c.sign;
+      else if (c.kind === 'elevator') val = state.elevatorAngleRad * c.sign;
+      else if (c.kind === 'rudder') val = state.rudderAngleRad * c.sign;
+      else if (c.kind === 'diveBrake') val = state.diveBrake01 * 1.42;
+      else if (c.kind === 'slat') {
+        if (c.restPos) c.group.position.z = c.restPos.z + (state.flapAngleRad / 0.6) * 0.08;
+        continue;
+      }
+
+      if (c.axis === 'x') c.group.rotation.x = val;
+      else if (c.axis === 'y') c.group.rotation.y = val;
+      else c.group.rotation.z = val;
+    }
+
+    // Canopy slide / hinge
+    const cOpen = THREE.MathUtils.clamp(state.canopyOpen01, 0, 1);
+    for (let i = 0; i < canopy.slideGroups.length; i++) {
+      const sg = canopy.slideGroups[i];
+      sg.group.position.z = sg.restPos.z + sg.travelZ * cOpen;
+    }
+    if (canopy.hingeGroup) {
+      canopy.hingeGroup.group.rotation.z = canopy.hingeGroup.openAngleZ * cOpen;
+    }
+    if (canopy.doorGroup) {
+      canopy.doorGroup.group.rotation.z = canopy.doorGroup.openAngleZ * cOpen;
+    }
+  };
+
+  const getWorldWheelContacts = (
+    outLeft: THREE.Vector3,
+    outRight: THREE.Vector3,
+    outTail: THREE.Vector3
+  ) => {
+    physicsRoot.updateMatrixWorld(true);
+    const setFromGear = (gear: GearAssemblyRig | undefined, out: THREE.Vector3, fallbackX: number, fallbackZ: number) => {
+      if (!gear) {
+        out.set(fallbackX, 0, fallbackZ).applyMatrix4(physicsRoot.matrixWorld);
+        out.y = Math.max(0, out.y);
+        return;
+      }
+      gear.wheelGroup.getWorldPosition(_tmpVec);
+      out.copy(_tmpVec);
+      out.y = Math.max(0, _tmpVec.y - gear.wheelRadius);
+    };
+    setFromGear(leftGear, outLeft, wheelTrackHalfX, mainWheelContactZ);
+    setFromGear(rightGear, outRight, -wheelTrackHalfX, mainWheelContactZ);
+    setFromGear(tailGear, outTail, 0, tailWheelContactZ);
+  };
+
+  const getWorldPropHubs = (outHubs: THREE.Vector3[]) => {
+    physicsRoot.updateMatrixWorld(true);
+    for (let i = 0; i < propellers.length; i++) {
+      if (!outHubs[i]) outHubs[i] = new THREE.Vector3();
+      propellers[i].group.getWorldPosition(outHubs[i]);
+    }
+    outHubs.length = propellers.length;
+  };
+
+  const getCoreColliderBox = (targetBox: THREE.Box3) => {
+    physicsRoot.updateMatrixWorld(true);
+    _tmpBox.setFromObject(modelRoot);
+    targetBox.copy(_tmpBox);
+    const center = _tmpBox.getCenter(_tmpVec);
+    _tmpBox.getSize(_tmpSize);
+    targetBox.min.x = center.x - _tmpSize.x * 0.18;
+    targetBox.max.x = center.x + _tmpSize.x * 0.18;
+    targetBox.min.y = Math.max(0.25, _tmpBox.min.y + 0.2);
+    targetBox.max.y = _tmpBox.min.y + Math.max(_tmpSize.y * 0.72, 0.9);
+    targetBox.min.z = center.z - _tmpSize.z * 0.38;
+    targetBox.max.z = center.z + _tmpSize.z * 0.38;
+  };
+
+  const dispose = () => {
+    disposableGeo.forEach((g) => g.dispose());
+    disposableMat.forEach((m) => m.dispose());
+    disposableTex.forEach((t) => t.dispose());
+  };
+
+  return {
+    physicsRoot,
+    modelRoot,
+    spec,
+    restPitchRad,
+    restHeightY,
+    mainWheelContactZ,
+    tailWheelContactZ,
+    wheelTrackHalfX,
+    mainWheelRadius,
+    tailWheelRadius,
+    propellers,
+    sirenProps,
+    gears,
+    controls,
+    canopy,
+    componentMap,
+    allMeshes,
+    disposableResources: {
+      geometries: disposableGeo,
+      materials: disposableMat,
+      textures: disposableTex,
+    },
+    applyVisualState,
+    getWorldWheelContacts,
+    getWorldPropHubs,
+    getCoreColliderBox,
+    dispose,
+  };
+}

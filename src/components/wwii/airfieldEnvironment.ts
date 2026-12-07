@@ -126,6 +126,17 @@ export const AIRFIELD_ENV_PRESETS: Record<AirfieldEnvPresetId, AirfieldEnvConfig
   },
 };
 
+export interface DustParticleInput {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  scale: number;
+  opacity: number;
+}
+
 export interface AirfieldBuildResult {
   group: THREE.Group;
   colliders: THREE.Box3[];
@@ -136,6 +147,8 @@ export interface AirfieldBuildResult {
   emissiveWindows: THREE.MeshStandardMaterial[];
   flareMat: THREE.MeshStandardMaterial;
   setWheelChocks: (positions: THREE.Vector3[]) => void;
+  emitDust: (events: DustParticleInput[]) => void;
+  updateEffects: (dt: number, timeSec: number, camera: THREE.Camera, cloudDriftEnabled: boolean) => void;
   updateAtmosphere: (cfg: AirfieldEnvConfig) => void;
   dispose: () => void;
 }
@@ -238,7 +251,12 @@ function createConcreteTextures(maxAniso: number) {
   roughnessMap.repeat.set(9, 18);
   roughnessMap.anisotropy = maxAniso;
 
-  return { map, roughnessMap };
+  const bumpMap = new THREE.CanvasTexture(roughCanvas);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(9, 18);
+  bumpMap.anisotropy = maxAniso;
+
+  return { map, roughnessMap, bumpMap };
 }
 
 function createGrassTexture(maxAniso: number) {
@@ -445,6 +463,23 @@ function createCloudDomeTexture() {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
+  return tex;
+}
+
+function createDustPuffTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(214, 206, 188, 0.78)');
+  grad.addColorStop(0.42, 'rgba(196, 188, 172, 0.42)');
+  grad.addColorStop(1, 'rgba(180, 174, 160, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -735,16 +770,21 @@ export function buildWartimeAirfield(maxAniso: number): AirfieldBuildResult {
   const brickTex = createBrickTexture(maxAniso);
   const runwayMarkingsTex = createRunwayMarkingsTexture(maxAniso);
   const cloudTex = createCloudDomeTexture();
+  const dustTex = createDustPuffTexture();
   disposableTex.push(
     concrete.map,
     concrete.roughnessMap,
+    concrete.bumpMap,
     grassTex,
     hangarWallTex,
     hangarRoofTex,
     brickTex,
     runwayMarkingsTex,
-    cloudTex
+    cloudTex,
+    dustTex
   );
+
+  const windTimeUniform = { value: 0 };
 
   // Materials
   const grassMat = new THREE.MeshStandardMaterial({
@@ -755,6 +795,8 @@ export function buildWartimeAirfield(maxAniso: number): AirfieldBuildResult {
   const concreteMat = new THREE.MeshStandardMaterial({
     map: concrete.map,
     roughnessMap: concrete.roughnessMap,
+    bumpMap: concrete.bumpMap,
+    bumpScale: 0.024,
     roughness: 0.9,
     metalness: 0.04,
   });
@@ -989,24 +1031,24 @@ export function buildWartimeAirfield(maxAniso: number): AirfieldBuildResult {
   group.add(blastWall);
   registerCollider(blastWall);
 
-  // 5. Historically Appropriate Ground Equipment (calibrated 1 unit ≈ 3.1m human & aircraft scale)
+  // 5. Historically Appropriate Ground Equipment (cleared well outside runway wingspan reach)
   const bowser = buildFuelBowserCart(oliveCartMat, steelMat, rubberMat);
   bowser.scale.setScalar(0.46);
-  bowser.position.set(-5.8, 0, 4.4);
+  bowser.position.set(-11.4, 0, 6.2);
   bowser.rotation.y = 0.68;
   group.add(bowser);
 
   const trestle = buildMaintenanceTrestle(steelMat, woodMat);
   trestle.scale.setScalar(0.54);
-  trestle.position.set(4.5, 0, -0.5);
+  trestle.position.set(11.2, 0, -4.5);
   trestle.rotation.y = 0.45;
   group.add(trestle);
 
-  // Oil drums near dispersal verge (1 unit ≈ 3.1m -> 0.62 * 0.55 ≈ 1.05m tall drum)
+  // Oil drums near dispersal verge
   for (const [dx, dz] of [
-    [-6.6, -4.6],
-    [-6.35, -4.85],
-    [-6.48, -4.3],
+    [-11.8, -7.2],
+    [-11.5, -7.5],
+    [-11.65, -6.9],
   ]) {
     const drum = new THREE.Mesh(track(new THREE.CylinderGeometry(0.12, 0.12, 0.34, 12)), oliveCartMat);
     drum.position.set(dx, 0.17, dz);
@@ -1014,17 +1056,20 @@ export function buildWartimeAirfield(maxAniso: number): AirfieldBuildResult {
     group.add(drum);
   }
 
-  // Windsock pole near Watch Tower edge
+  // Windsock pole near Watch Tower edge with animated pivot
   const pole = new THREE.Mesh(track(new THREE.CylinderGeometry(0.05, 0.07, 4.2, 8)), steelMat);
   pole.position.set(-12.5, 2.1, -21);
   pole.castShadow = true;
   group.add(pole);
+  const windsockPivot = new THREE.Group();
+  windsockPivot.position.set(-12.5, 4.02, -21);
   const sockMat = new THREE.MeshStandardMaterial({ color: '#c95b3c', roughness: 0.85, side: THREE.DoubleSide });
   disposableMat.push(sockMat);
   const windsock = new THREE.Mesh(track(new THREE.ConeGeometry(0.22, 1.35, 10, 1, true)), sockMat);
   windsock.rotation.z = Math.PI * 0.46;
-  windsock.position.set(-11.85, 4.02, -21);
-  group.add(windsock);
+  windsock.position.set(0.65, 0, 0);
+  windsockPivot.add(windsock);
+  group.add(windsockPivot);
 
   // Period Wooden Wedge Wheel Chocks (tucked tightly against main undercarriage tires)
   const chocksGroup = new THREE.Group();
@@ -1116,6 +1161,21 @@ export function buildWartimeAirfield(maxAniso: number): AirfieldBuildResult {
   const trunkMat = new THREE.MeshStandardMaterial({ color: '#3b2e21', roughness: 0.95 });
   const crownGeo = track(new THREE.IcosahedronGeometry(1.05, 1));
   const crownMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.94, metalness: 0.01 });
+  crownMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindTime = windTimeUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         uniform float uWindTime;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         float windWave = sin(uWindTime * 1.45 + position.x * 1.1 + position.z * 0.85) * 0.055;
+         transformed.x += windWave * max(0.0, position.y + 0.4);`
+      );
+  };
   disposableMat.push(trunkMat, crownMat);
 
   if (treeCoords.length > 0) {
@@ -1175,6 +1235,191 @@ export function buildWartimeAirfield(maxAniso: number): AirfieldBuildResult {
     group.add(crownInst);
   }
 
+  // 7. Swaying Runway Verge Grass Tufts (GPU vertex wind)
+  const tuftRand = seededRand(1941);
+  const tuftCount = 320;
+  const tuftGeo = track(new THREE.ConeGeometry(0.09, 0.28, 4, 1, true));
+  tuftGeo.translate(0, 0.14, 0);
+  const tuftMat = new THREE.MeshStandardMaterial({
+    color: '#5a6642',
+    roughness: 0.94,
+    metalness: 0.01,
+    side: THREE.DoubleSide,
+  });
+  tuftMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindTime = windTimeUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         uniform float uWindTime;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         float sway = sin(uWindTime * 2.4 + position.x * 2.0) * 0.12 + 0.06;
+         transformed.x += sway * smoothstep(0.02, 0.26, position.y);`
+      );
+  };
+  disposableMat.push(tuftMat);
+  const tuftInst = new THREE.InstancedMesh(tuftGeo, tuftMat, tuftCount);
+  {
+    const td = new THREE.Object3D();
+    for (let i = 0; i < tuftCount; i++) {
+      const side = i % 2 === 0 ? 1 : -1;
+      const gx = side * (8.95 + tuftRand() * 11.5);
+      const gz = (tuftRand() - 0.5) * 125;
+      // Avoid dispersal concrete pad on -X side
+      if (gx < -8.0 && Math.abs(gz) < 26.5) {
+        td.position.set(9.1 + tuftRand() * 10, -0.01, gz);
+      } else {
+        td.position.set(gx, -0.01, gz);
+      }
+      td.rotation.y = tuftRand() * Math.PI * 2;
+      const sc = 0.75 + tuftRand() * 0.7;
+      td.scale.set(sc, sc * (0.85 + tuftRand() * 0.45), sc);
+      td.updateMatrix();
+      tuftInst.setMatrixAt(i, td.matrix);
+    }
+    tuftInst.instanceMatrix.needsUpdate = true;
+    tuftInst.computeBoundingSphere();
+    group.add(tuftInst);
+  }
+
+  // 8. Pooled Propwash & Touchdown Dust Particle System (InstancedMesh, zero GC)
+  const MAX_DUST = 84;
+  const dustGeo = track(new THREE.PlaneGeometry(1, 1));
+  const dustMat = new THREE.MeshBasicMaterial({
+    map: dustTex,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.72,
+    color: new THREE.Color('#d2c8b4'),
+  });
+  disposableMat.push(dustMat);
+  const dustInst = new THREE.InstancedMesh(dustGeo, dustMat, MAX_DUST);
+  dustInst.frustumCulled = false;
+  dustInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  group.add(dustInst);
+
+  interface DustParticleState {
+    active: boolean;
+    x: number;
+    y: number;
+    z: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    age: number;
+    life: number;
+    startScale: number;
+    opacity: number;
+  }
+  const dustPool: DustParticleState[] = Array.from({ length: MAX_DUST }, () => ({
+    active: false,
+    x: 0,
+    y: -10,
+    z: 0,
+    vx: 0,
+    vy: 0,
+    vz: 0,
+    age: 0,
+    life: 1,
+    startScale: 0.2,
+    opacity: 0,
+  }));
+  let dustCursor = 0;
+  const dustDummy = new THREE.Object3D();
+  const dustColor = new THREE.Color();
+
+  // Initialize hidden matrices cleanly
+  for (let i = 0; i < MAX_DUST; i++) {
+    dustDummy.position.set(0, -100, 0);
+    dustDummy.scale.set(0.001, 0.001, 0.001);
+    dustDummy.updateMatrix();
+    dustInst.setMatrixAt(i, dustDummy.matrix);
+    dustInst.setColorAt(i, dustColor.setRGB(1, 1, 1));
+  }
+  dustInst.instanceMatrix.needsUpdate = true;
+
+  const emitDust = (events: DustParticleInput[]) => {
+    for (let k = 0; k < events.length; k++) {
+      const ev = events[k];
+      const slot = dustPool[dustCursor];
+      dustCursor = (dustCursor + 1) % MAX_DUST;
+      slot.active = true;
+      slot.x = ev.x;
+      slot.y = ev.y;
+      slot.z = ev.z;
+      slot.vx = ev.vx;
+      slot.vy = ev.vy;
+      slot.vz = ev.vz;
+      slot.age = 0;
+      slot.life = 0.75 + Math.random() * 0.55;
+      slot.startScale = ev.scale;
+      slot.opacity = ev.opacity;
+    }
+  };
+
+  const updateEffects = (
+    dt: number,
+    timeSec: number,
+    camera: THREE.Camera,
+    cloudDriftEnabled: boolean
+  ) => {
+    windTimeUniform.value = timeSec;
+    if (cloudDriftEnabled) {
+      cloudMesh.rotation.y += dt * 0.0045;
+    }
+
+    // Subtle windsock gust alignment & tail flutter
+    windsockPivot.rotation.y = Math.sin(timeSec * 0.55) * 0.14 - 0.18;
+    windsock.rotation.z = Math.PI * (0.45 + Math.sin(timeSec * 4.8) * 0.035);
+
+    let activeAny = false;
+    for (let i = 0; i < MAX_DUST; i++) {
+      const p = dustPool[i];
+      if (!p.active) {
+        dustDummy.position.set(0, -100, 0);
+        dustDummy.scale.set(0.0001, 0.0001, 0.0001);
+        dustDummy.updateMatrix();
+        dustInst.setMatrixAt(i, dustDummy.matrix);
+        continue;
+      }
+
+      p.age += dt;
+      if (p.age >= p.life) {
+        p.active = false;
+        dustDummy.position.set(0, -100, 0);
+        dustDummy.scale.set(0.0001, 0.0001, 0.0001);
+        dustDummy.updateMatrix();
+        dustInst.setMatrixAt(i, dustDummy.matrix);
+        continue;
+      }
+
+      activeAny = true;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      p.vx *= Math.max(0, 1 - dt * 1.9);
+      p.vz *= Math.max(0, 1 - dt * 1.9);
+      p.vy *= Math.max(0, 1 - dt * 1.1);
+
+      const u = p.age / p.life;
+      const s = p.startScale * (1 + u * 2.2) * (1 - u * 0.15);
+      const fade = Math.sin((1 - u) * Math.PI * 0.5) * p.opacity;
+
+      dustDummy.position.set(p.x, p.y, p.z);
+      dustDummy.quaternion.copy(camera.quaternion);
+      dustDummy.scale.set(s * fade * 2.4, s * fade * 2.4, 1);
+      dustDummy.updateMatrix();
+      dustInst.setMatrixAt(i, dustDummy.matrix);
+    }
+    if (activeAny || dustCursor >= 0) {
+      dustInst.instanceMatrix.needsUpdate = true;
+    }
+  };
+
   const updateAtmosphere = (cfg: AirfieldEnvConfig) => {
     skyMat.uniforms.uTopColor.value.set(cfg.skyTop);
     skyMat.uniforms.uMidColor.value.set(cfg.skyMid);
@@ -1204,6 +1449,8 @@ export function buildWartimeAirfield(maxAniso: number): AirfieldBuildResult {
     emissiveWindows: [windowMat],
     flareMat,
     setWheelChocks,
+    emitDust,
+    updateEffects,
     updateAtmosphere,
     dispose,
   };
