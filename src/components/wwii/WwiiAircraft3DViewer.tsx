@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
+  CloudRain,
   Compass,
   Eye,
   EyeOff,
@@ -11,9 +12,11 @@ import {
   Hand,
   Maximize2,
   Minimize2,
+  Moon,
   Move3D,
   RotateCcw,
   Sun,
+  Sunset,
   ZoomIn,
   ZoomOut,
   AlertCircle,
@@ -21,6 +24,12 @@ import {
 import { WwiiEquipment, WwiiEquipmentComponent } from '../../data/wwii/types';
 import { cn } from '../../lib/utils';
 import { AircraftDiagramSvg } from './AircraftDiagramSvg';
+import {
+  AIRFIELD_ENV_PRESETS,
+  AirfieldBuildResult,
+  AirfieldEnvPresetId,
+  buildWartimeAirfield,
+} from './airfieldEnvironment';
 
 export interface WwiiAircraft3DViewerProps {
   equipment: WwiiEquipment;
@@ -30,8 +39,7 @@ export interface WwiiAircraft3DViewerProps {
   isDarkTheme: boolean;
 }
 
-type CameraViewId = 'showcase' | 'front' | 'side' | 'top' | 'rear';
-type LightingPresetId = 'studio' | 'hangar' | 'dawn';
+type CameraViewId = 'showcase' | 'ground' | 'elevated' | 'front' | 'side' | 'rear' | 'top';
 type InteractionMode = 'orbit' | 'pan';
 
 interface CameraViewPreset {
@@ -42,84 +50,14 @@ interface CameraViewPreset {
 }
 
 const CAMERA_VIEWS: CameraViewPreset[] = [
-  { id: 'showcase', label: '3/4 Showcase', pos: [8.0, 3.0, 8.4], target: [0, 0.1, 0] },
-  { id: 'front', label: 'Front', pos: [0, 1.15, 11.4], target: [0, 0.1, 0] },
-  { id: 'side', label: 'Side', pos: [11.8, 1.35, 0], target: [0, 0.1, 0] },
-  { id: 'top', label: 'Top', pos: [0, 18.2, 0.06], target: [0, 0, 0] },
-  { id: 'rear', label: 'Rear', pos: [0, 2.0, -11.4], target: [0, 0.15, 0] },
+  { id: 'showcase', label: '3/4 Airfield', pos: [9.0, 3.1, 9.6], target: [-0.8, 0.95, 0] },
+  { id: 'ground', label: 'Ground Level', pos: [6.2, 0.64, 7.1], target: [0, 1.28, 0.2] },
+  { id: 'elevated', label: 'Elevated', pos: [12.4, 6.2, 12.2], target: [-1.8, 0.9, 0] },
+  { id: 'front', label: 'Front', pos: [0, 1.6, 12.2], target: [0, 1.0, 0] },
+  { id: 'side', label: 'Side', pos: [13.2, 1.8, 0], target: [0, 1.0, 0] },
+  { id: 'rear', label: 'Rear', pos: [0, 2.25, -12.2], target: [0, 1.0, 0] },
+  { id: 'top', label: 'Overhead', pos: [0, 20.5, 0.08], target: [0, 0, 0] },
 ];
-
-interface LightingPresetConfig {
-  id: LightingPresetId;
-  label: string;
-  keyColor: string;
-  keyIntensity: number;
-  keyPos: [number, number, number];
-  fillColor: string;
-  fillIntensity: number;
-  rimColor: string;
-  rimIntensity: number;
-  hemiSky: string;
-  hemiGround: string;
-  hemiIntensity: number;
-  exposure: number;
-  bgDark: string;
-  bgWarm: string;
-}
-
-const LIGHTING_PRESETS: Record<LightingPresetId, LightingPresetConfig> = {
-  studio: {
-    id: 'studio',
-    label: 'Studio Key',
-    keyColor: '#fff8ed',
-    keyIntensity: 2.25,
-    keyPos: [9, 12, 8],
-    fillColor: '#9cc4f8',
-    fillIntensity: 0.72,
-    rimColor: '#bae6fd',
-    rimIntensity: 1.05,
-    hemiSky: '#c7d8ee',
-    hemiGround: '#1e2430',
-    hemiIntensity: 0.65,
-    exposure: 1.08,
-    bgDark: '#0a0f18',
-    bgWarm: '#14100c',
-  },
-  hangar: {
-    id: 'hangar',
-    label: 'Hangar Overhead',
-    keyColor: '#f8fafc',
-    keyIntensity: 2.55,
-    keyPos: [2, 16, 4],
-    fillColor: '#94a3b8',
-    fillIntensity: 0.9,
-    rimColor: '#e2e8f0',
-    rimIntensity: 0.75,
-    hemiSky: '#e2e8f0',
-    hemiGround: '#242933',
-    hemiIntensity: 0.85,
-    exposure: 1.12,
-    bgDark: '#0d131d',
-    bgWarm: '#181410',
-  },
-  dawn: {
-    id: 'dawn',
-    label: 'Golden Dawn',
-    keyColor: '#ffcb8c',
-    keyIntensity: 2.5,
-    keyPos: [14, 5.5, 9],
-    fillColor: '#6082b6',
-    fillIntensity: 0.75,
-    rimColor: '#fde68a',
-    rimIntensity: 1.2,
-    hemiSky: '#9fb8de',
-    hemiGround: '#231810',
-    hemiIntensity: 0.6,
-    exposure: 1.04,
-    bgDark: '#0e111a',
-    bgWarm: '#17110b',
-  },
-};
 
 interface ProjectedAnnotation {
   id: string;
@@ -144,11 +82,11 @@ function createSoftContactShadowTexture(): THREE.CanvasTexture {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    const grad = ctx.createRadialGradient(128, 128, 10, 128, 128, 124);
-    grad.addColorStop(0, 'rgba(2, 4, 9, 0.72)');
-    grad.addColorStop(0.45, 'rgba(2, 4, 9, 0.36)');
-    grad.addColorStop(0.78, 'rgba(2, 4, 9, 0.10)');
-    grad.addColorStop(1, 'rgba(2, 4, 9, 0)');
+    const grad = ctx.createRadialGradient(128, 128, 14, 128, 128, 124);
+    grad.addColorStop(0, 'rgba(6, 9, 14, 0.72)');
+    grad.addColorStop(0.45, 'rgba(6, 9, 14, 0.35)');
+    grad.addColorStop(0.78, 'rgba(6, 9, 14, 0.09)');
+    grad.addColorStop(1, 'rgba(6, 9, 14, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
   }
@@ -157,10 +95,26 @@ function createSoftContactShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function pushCameraOutsideBox(camPos: THREE.Vector3, box: THREE.Box3) {
+  if (!box.containsPoint(camPos)) return;
+  const dMinX = Math.abs(camPos.x - box.min.x);
+  const dMaxX = Math.abs(box.max.x - camPos.x);
+  const dMinZ = Math.abs(camPos.z - box.min.z);
+  const dMaxZ = Math.abs(box.max.z - camPos.z);
+  const dMaxY = Math.abs(box.max.y - camPos.y);
+  const minDist = Math.min(dMinX, dMaxX, dMinZ, dMaxZ, dMaxY);
+  if (minDist === dMaxY) camPos.y = box.max.y + 0.05;
+  else if (minDist === dMinX) camPos.x = box.min.x - 0.05;
+  else if (minDist === dMaxX) camPos.x = box.max.x + 0.05;
+  else if (minDist === dMinZ) camPos.z = box.min.z - 0.05;
+  else camPos.z = box.max.z + 0.05;
+}
+
 function resolveComponentGeometry(
   modelRoot: THREE.Object3D,
-  components: WwiiEquipmentComponent[]
-): Record<string, ComponentGeometryData> {
+  components: WwiiEquipmentComponent[],
+  yOffset: number
+): { map: Record<string, ComponentGeometryData>; mainWheelContacts: THREE.Vector3[] } {
   const result: Record<string, ComponentGeometryData> = {};
   const allMeshes: { mesh: THREE.Mesh; lowerName: string; box: THREE.Box3; center: THREE.Vector3 }[] = [];
 
@@ -188,7 +142,7 @@ function resolveComponentGeometry(
     if (matched.length === 0) {
       const fallbackPos = new THREE.Vector3(
         comp.anchor3D[0] * 1.15,
-        comp.anchor3D[1] * 1.15,
+        comp.anchor3D[1] * 1.15 + yOffset,
         comp.anchor3D[2] * 1.15
       );
       result[comp.id] = {
@@ -200,14 +154,12 @@ function resolveComponentGeometry(
       return;
     }
 
-    // Bind raycast componentId onto matched meshes (first matching component wins if shared, unless more specific)
     matched.forEach((m) => {
       if (!m.mesh.userData.componentId) {
         m.mesh.userData.componentId = comp.id;
       }
     });
 
-    // For symmetric pairs spanning left/right wings (e.g. engine nacelles, wheels, wings), strictly pick the showcase-side cluster (x > 0.25) so centerline parts (e.g. tailwheel) don't pull the pin back to x=0.
     const positiveCluster = matched.filter((m) => m.center.x > 0.25);
     const anchorSource =
       Math.abs(comp.anchor3D[0]) > 0.35 && positiveCluster.length > 0 ? positiveCluster : matched;
@@ -221,7 +173,6 @@ function resolveComponentGeometry(
     clusterBox.getSize(size);
 
     const anchor = focusCenter.clone();
-    // Slight vertical offset on wide thin surfaces so badge rests cleanly near silhouette surface
     anchor.y += Math.min(size.y * 0.25, 0.18);
 
     result[comp.id] = {
@@ -232,7 +183,36 @@ function resolveComponentGeometry(
     };
   });
 
-  return result;
+  // Detect main undercarriage wheel contact footprints (near ground level & away from tail)
+  const wheelCandidates = allMeshes.filter(
+    (m) =>
+      (m.lowerName.includes('roue') ||
+        m.lowerName.includes('wheel') ||
+        m.lowerName.includes('tire')) &&
+      !m.lowerName.includes('door') &&
+      !m.lowerName.includes('well') &&
+      m.box.min.y < 0.22 &&
+      Math.abs(m.center.x) > 0.3 &&
+      m.center.z > -1.0
+  );
+
+  const mainWheelContacts: THREE.Vector3[] = [];
+  if (wheelCandidates.length > 0) {
+    const leftWheels = wheelCandidates.filter((w) => w.center.x < 0);
+    const rightWheels = wheelCandidates.filter((w) => w.center.x > 0);
+    [leftWheels, rightWheels].forEach((group) => {
+      if (group.length > 0) {
+        const b = new THREE.Box3();
+        group.forEach((w) => b.union(w.box));
+        const c = new THREE.Vector3();
+        b.getCenter(c);
+        c.y = 0;
+        mainWheelContacts.push(c);
+      }
+    });
+  }
+
+  return { map: result, mainWheelContacts };
 }
 
 export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
@@ -246,7 +226,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
   const mountRef = useRef<HTMLDivElement>(null);
 
   const [activeView, setActiveView] = useState<CameraViewId>('showcase');
-  const [lightingPreset, setLightingPreset] = useState<LightingPresetId>('studio');
+  const [envPreset, setEnvPreset] = useState<AirfieldEnvPresetId>('overcast');
   const [interactionMode, setInteractionMode] = useState<InteractionMode>('orbit');
   const [showAnnotations, setShowAnnotations] = useState<boolean>(true);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -264,17 +244,26 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
+  const airfieldRef = useRef<AirfieldBuildResult | null>(null);
+  const contactMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
   const lightsRef = useRef<{
-    key: THREE.DirectionalLight;
+    sun: THREE.DirectionalLight;
     fill: THREE.DirectionalLight;
-    rim: THREE.DirectionalLight;
     hemi: THREE.HemisphereLight;
   } | null>(null);
-  const floorMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
   const compGeoRef = useRef<Record<string, ComponentGeometryData>>({});
   const allModelMeshesRef = useRef<THREE.Mesh[]>([]);
-  const animGoalRef = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
-  const floorYRef = useRef<number>(-1.1);
+  const aircraftCoreBoxRef = useRef<THREE.Box3 | null>(null);
+  const animGoalRef = useRef<{
+    startPos: THREE.Vector3;
+    startTarget: THREE.Vector3;
+    pos: THREE.Vector3;
+    target: THREE.Vector3;
+    startTime: number;
+    durationMs: number;
+  } | null>(null);
+  const isSoftwareGlRef = useRef<boolean>(false);
+  const scheduleRenderRef = useRef<(() => void) | null>(null);
 
   const selectedIdRef = useRef<string | null>(selectedComponentId);
   selectedIdRef.current = selectedComponentId;
@@ -315,38 +304,41 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
     }
   }, [interactionMode, isModelReady]);
 
-  // Apply lighting preset dynamically without reloading the GLB
+  // Apply real historical airfield environment preset dynamically without reloading the GLB
   useEffect(() => {
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
     const lights = lightsRef.current;
-    if (!scene || !renderer || !lights) return;
+    const airfield = airfieldRef.current;
+    if (!scene || !renderer || !lights || !airfield) return;
 
-    const cfg = LIGHTING_PRESETS[lightingPreset];
-    lights.key.color.set(cfg.keyColor);
-    lights.key.intensity = cfg.keyIntensity;
-    lights.key.position.set(cfg.keyPos[0], cfg.keyPos[1], cfg.keyPos[2]);
+    const cfg = AIRFIELD_ENV_PRESETS[envPreset];
+    lights.sun.color.set(cfg.sunColor);
+    lights.sun.intensity = cfg.sunIntensity;
+    lights.sun.position.set(cfg.sunPos[0], cfg.sunPos[1], cfg.sunPos[2]);
+    lights.sun.shadow.radius = cfg.shadowRadius;
 
     lights.fill.color.set(cfg.fillColor);
     lights.fill.intensity = cfg.fillIntensity;
-
-    lights.rim.color.set(cfg.rimColor);
-    lights.rim.intensity = cfg.rimIntensity;
 
     lights.hemi.color.set(cfg.hemiSky);
     lights.hemi.groundColor.set(cfg.hemiGround);
     lights.hemi.intensity = cfg.hemiIntensity;
 
     renderer.toneMappingExposure = cfg.exposure;
-    const bgHex = isDarkTheme ? cfg.bgDark : cfg.bgWarm;
-    scene.background = new THREE.Color(bgHex);
-    scene.fog = new THREE.FogExp2(bgHex, 0.044);
-    if (floorMatRef.current) {
-      floorMatRef.current.color.set(isDarkTheme ? '#0e141e' : '#18130e');
-    }
-  }, [lightingPreset, isDarkTheme, isModelReady]);
+    scene.environmentIntensity = cfg.envIntensity;
+    scene.background = new THREE.Color(cfg.skyHorizon);
+    scene.fog = new THREE.FogExp2(cfg.fogColor, cfg.fogDensity);
+    airfield.updateAtmosphere(cfg);
 
-  // Apply emissive highlight to selected component meshes
+    if (contactMatRef.current) {
+      contactMatRef.current.opacity =
+        envPreset === 'night' ? 0.56 : envPreset === 'overcast' ? 0.44 : 0.34;
+    }
+    scheduleRenderRef.current?.();
+  }, [envPreset, isModelReady]);
+
+  // Apply highlight to selected component meshes
   useEffect(() => {
     const meshes = allModelMeshesRef.current;
     if (meshes.length === 0) return;
@@ -355,14 +347,14 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
       compGeoRef.current[selectedComponentId].meshes.forEach((m) => highlighted.add(m));
     }
 
-    const highlightHex = isDarkTheme ? '#38bdf8' : '#f59e0b';
+    const highlightHex = envPreset === 'clear' || envPreset === 'overcast' ? '#d97706' : '#38bdf8';
     meshes.forEach((mesh) => {
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       mats.forEach((mat) => {
         if (mat instanceof THREE.MeshStandardMaterial) {
           if (highlighted.has(mesh)) {
             mat.emissive.set(highlightHex);
-            mat.emissiveIntensity = 0.48;
+            mat.emissiveIntensity = 0.52;
           } else {
             mat.emissive.set('#000000');
             mat.emissiveIntensity = 0;
@@ -370,55 +362,84 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
         }
       });
     });
-  }, [selectedComponentId, isDarkTheme, isModelReady]);
+    scheduleRenderRef.current?.();
+  }, [selectedComponentId, envPreset, isModelReady]);
 
-  const applyCameraView = useCallback((viewId: CameraViewId) => {
-    const preset = CAMERA_VIEWS.find((v) => v.id === viewId) || CAMERA_VIEWS[0];
-    setActiveView(preset.id);
-    animGoalRef.current = {
-      pos: new THREE.Vector3(preset.pos[0], preset.pos[1], preset.pos[2]),
-      target: new THREE.Vector3(preset.target[0], preset.target[1], preset.target[2]),
-    };
-  }, []);
+  useEffect(() => {
+    scheduleRenderRef.current?.();
+  }, [showAnnotations]);
 
-  const frameComponentCloseUp = useCallback((compId: string) => {
-    const data = compGeoRef.current[compId];
-    if (!data) return;
+  const startCameraTween = useCallback(
+    (nextPos: THREE.Vector3, nextTarget: THREE.Vector3, durationMs = 520) => {
+      const camera = cameraRef.current;
+      const controls = controlsRef.current;
+      if (!camera || !controls) return;
+      animGoalRef.current = {
+        startPos: camera.position.clone(),
+        startTarget: controls.target.clone(),
+        pos: nextPos,
+        target: nextTarget,
+        startTime: performance.now(),
+        durationMs: isSoftwareGlRef.current ? 0 : durationMs,
+      };
+      scheduleRenderRef.current?.();
+    },
+    []
+  );
 
-    const target = data.focusCenter.clone();
-    const dist = Math.max(data.focusRadius * 2.15, 2.7);
-    const offsetDir = new THREE.Vector3(
-      data.focusCenter.x >= -0.1 ? 0.62 : -0.62,
-      0.34,
-      data.focusCenter.z >= 0 ? 0.72 : -0.68
-    ).normalize();
+  const applyCameraView = useCallback(
+    (viewId: CameraViewId) => {
+      const preset = CAMERA_VIEWS.find((v) => v.id === viewId) || CAMERA_VIEWS[0];
+      setActiveView(preset.id);
+      startCameraTween(
+        new THREE.Vector3(preset.pos[0], preset.pos[1], preset.pos[2]),
+        new THREE.Vector3(preset.target[0], preset.target[1], preset.target[2]),
+        520
+      );
+    },
+    [startCameraTween]
+  );
 
-    const pos = target.clone().addScaledVector(offsetDir, dist);
-    // Prevent camera from dipping under the museum hangar floor
-    pos.y = Math.max(pos.y, floorYRef.current + 0.45);
+  const frameComponentCloseUp = useCallback(
+    (compId: string) => {
+      const data = compGeoRef.current[compId];
+      if (!data) return;
 
-    animGoalRef.current = { pos, target };
-  }, []);
+      const target = data.focusCenter.clone();
+      const dist = Math.max(data.focusRadius * 2.15, 2.75);
+      const offsetDir = new THREE.Vector3(
+        data.focusCenter.x >= -0.1 ? 0.62 : -0.62,
+        0.32,
+        data.focusCenter.z >= 0 ? 0.72 : -0.68
+      ).normalize();
 
-  // Zoom directly when inspector explicitly triggers a close-up
+      const pos = target.clone().addScaledVector(offsetDir, dist);
+      pos.y = Math.max(pos.y, 0.45);
+      startCameraTween(pos, target, 480);
+    },
+    [startCameraTween]
+  );
+
   useEffect(() => {
     if (focusRequestTick > 0 && selectedComponentId && isModelReady) {
       frameComponentCloseUp(selectedComponentId);
     }
   }, [focusRequestTick, selectedComponentId, isModelReady, frameComponentCloseUp]);
 
-  const handleZoomStep = useCallback((factor: number) => {
-    const camera = cameraRef.current;
-    const controls = controlsRef.current;
-    if (!camera || !controls) return;
-    const dir = camera.position.clone().sub(controls.target);
-    const nextLen = THREE.MathUtils.clamp(dir.length() * factor, 2.0, 23.0);
-    dir.setLength(nextLen);
-    animGoalRef.current = {
-      pos: controls.target.clone().add(dir),
-      target: controls.target.clone(),
-    };
-  }, []);
+  const handleZoomStep = useCallback(
+    (factor: number) => {
+      const camera = cameraRef.current;
+      const controls = controlsRef.current;
+      if (!camera || !controls) return;
+      const dir = camera.position.clone().sub(controls.target);
+      const nextLen = THREE.MathUtils.clamp(dir.length() * factor, 2.1, 29.0);
+      dir.setLength(nextLen);
+      const nextPos = controls.target.clone().add(dir);
+      nextPos.y = Math.max(nextPos.y, 0.34);
+      startCameraTween(nextPos, controls.target.clone(), 280);
+    },
+    [startCameraTween]
+  );
 
   const handleResetView = useCallback(() => {
     onSelectComponent(null, false);
@@ -440,7 +461,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  // Main Three.js + GLTFLoader lifecycle
+  // Main Three.js + GLTFLoader + RAF Airfield Scene Lifecycle
   useEffect(() => {
     const mount = mountRef.current;
     const glbPath = equipment.glbPath;
@@ -462,65 +483,73 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
     const width = Math.max(mount.clientWidth, 320);
     const height = Math.max(mount.clientHeight, 320);
 
+    // Probe software WebGL (SwiftShader / llvmpipe) to scale cost safely while preserving identical visual content
+    const isSoftwareGl = (() => {
+      try {
+        const probe = document.createElement('canvas').getContext('webgl2');
+        if (!probe) return true;
+        const ext = probe.getExtension('WEBGL_debug_renderer_info');
+        const gpu = String(probe.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : probe.RENDERER));
+        probe.getExtension('WEBGL_lose_context')?.loseContext();
+        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      } catch {
+        return true;
+      }
+    })();
+    isSoftwareGlRef.current = isSoftwareGl;
+
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: true,
+        antialias: !isSoftwareGl,
         powerPreference: 'high-performance',
       });
     } catch {
-      setLoadError('WebGL hardware or software rendering could not be initialized on this browser.');
+      setLoadError('WebGL rendering could not be initialized on this browser.');
       return;
     }
 
-    // Detect low-spec / software GL to pick an appropriate shadow resolution
-    const gl = renderer.getContext();
-    const dbgInfo = gl.getExtension('WEBGL_debug_renderer_info');
-    const gpuStr = dbgInfo ? String(gl.getParameter(dbgInfo.UNMASKED_RENDERER_WEBGL)) : '';
-    const isSoftwareRenderer = /swiftshader|llvmpipe|software/i.test(gpuStr);
-
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = LIGHTING_PRESETS[lightingPreset].exposure;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     mount.innerHTML = '';
     mount.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
+    const initialCfg = AIRFIELD_ENV_PRESETS[envPreset];
+    renderer.toneMappingExposure = initialCfg.exposure;
+
     const scene = new THREE.Scene();
-    const bgHex = isDarkTheme
-      ? LIGHTING_PRESETS[lightingPreset].bgDark
-      : LIGHTING_PRESETS[lightingPreset].bgWarm;
-    scene.background = new THREE.Color(bgHex);
-    scene.fog = new THREE.FogExp2(bgHex, 0.044);
+    scene.background = new THREE.Color(initialCfg.skyHorizon);
+    scene.fog = new THREE.FogExp2(initialCfg.fogColor, initialCfg.fogDensity);
     sceneRef.current = scene;
 
-    // Neutral studio IBL environment for aluminum, matte paint, and canopy glass reflections
+    // Neutral studio/outdoor IBL reflection map for aluminum skin, steel props & cockpit Perspex
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
     const envTarget = pmrem.fromScene(roomEnv, 0.04);
     scene.environment = envTarget.texture;
-    scene.environmentIntensity = 0.78;
+    scene.environmentIntensity = initialCfg.envIntensity;
 
     const aspect = width / height;
     const camera = new THREE.PerspectiveCamera(
       aspect < 0.85 ? 52 : aspect < 1.1 ? 45 : 40,
       aspect,
-      0.1,
-      120
+      0.12,
+      360
     );
     camera.position.set(CAMERA_VIEWS[0].pos[0], CAMERA_VIEWS[0].pos[1], CAMERA_VIEWS[0].pos[2]);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
+    controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.075;
-    controls.minDistance = 2.0;
-    controls.maxDistance = 23.0;
-    controls.maxPolarAngle = Math.PI * 0.495; // keep camera above hangar floor
+    controls.minDistance = 2.1;
+    controls.maxDistance = 28.0;
+    controls.maxPolarAngle = Math.PI * 0.492;
     controls.target.set(
       CAMERA_VIEWS[0].target[0],
       CAMERA_VIEWS[0].target[1],
@@ -534,62 +563,58 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
     };
     controls.addEventListener('start', stopAutoCam);
 
-    // Three-point museum lighting + sky/ground bounce
-    const cfg = LIGHTING_PRESETS[lightingPreset];
-    const hemiLight = new THREE.HemisphereLight(cfg.hemiSky, cfg.hemiGround, cfg.hemiIntensity);
+    // Outdoor Environmental Lighting (Sun + Sky/Grass Hemisphere + Atmosphere Fill)
+    const hemiLight = new THREE.HemisphereLight(
+      initialCfg.hemiSky,
+      initialCfg.hemiGround,
+      initialCfg.hemiIntensity
+    );
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(cfg.keyColor, cfg.keyIntensity);
-    keyLight.position.set(cfg.keyPos[0], cfg.keyPos[1], cfg.keyPos[2]);
-    keyLight.castShadow = true;
-    const shadowSize = isSoftwareRenderer ? 1024 : 2048;
-    keyLight.shadow.mapSize.set(shadowSize, shadowSize);
-    keyLight.shadow.camera.near = 2;
-    keyLight.shadow.camera.far = 36;
-    keyLight.shadow.camera.left = -6.5;
-    keyLight.shadow.camera.right = 6.5;
-    keyLight.shadow.camera.top = 6.5;
-    keyLight.shadow.camera.bottom = -6.5;
-    keyLight.shadow.bias = -0.0004;
-    keyLight.shadow.normalBias = 0.02;
-    scene.add(keyLight);
+    const sunLight = new THREE.DirectionalLight(initialCfg.sunColor, initialCfg.sunIntensity);
+    sunLight.position.set(initialCfg.sunPos[0], initialCfg.sunPos[1], initialCfg.sunPos[2]);
+    sunLight.castShadow = true;
+    const shadowSize = isSoftwareGl ? 1024 : 2048;
+    sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+    sunLight.shadow.camera.near = 2;
+    sunLight.shadow.camera.far = 110;
+    sunLight.shadow.camera.left = -28;
+    sunLight.shadow.camera.right = 28;
+    sunLight.shadow.camera.top = 28;
+    sunLight.shadow.camera.bottom = -28;
+    sunLight.shadow.bias = -0.0004;
+    sunLight.shadow.normalBias = 0.025;
+    sunLight.shadow.radius = initialCfg.shadowRadius;
+    scene.add(sunLight);
 
-    const fillLight = new THREE.DirectionalLight(cfg.fillColor, cfg.fillIntensity);
-    fillLight.position.set(-9, 5, -5);
+    const fillLight = new THREE.DirectionalLight(initialCfg.fillColor, initialCfg.fillIntensity);
+    fillLight.position.set(-16, 10, -12);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(cfg.rimColor, cfg.rimIntensity);
-    rimLight.position.set(0, 6, -12);
-    scene.add(rimLight);
+    lightsRef.current = { sun: sunLight, fill: fillLight, hemi: hemiLight };
 
-    lightsRef.current = { key: keyLight, fill: fillLight, rim: rimLight, hemi: hemiLight };
+    // Build Historical Wartime RAF Airfield Environment (y = 0 runway level)
+    const maxAniso = isSoftwareGl ? 1 : Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const airfield = buildWartimeAirfield(maxAniso);
+    airfield.updateAtmosphere(initialCfg);
+    scene.add(airfield.group);
+    airfieldRef.current = airfield;
 
-    // Grounded seamless cyclorama hangar floor (height adjusted dynamically to loaded tire base)
-    const floorGeo = new THREE.CircleGeometry(52, 64);
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: isDarkTheme ? '#0e141e' : '#18130e',
-      roughness: 0.94,
-      metalness: 0.04,
-    });
-    floorMatRef.current = floorMat;
-    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
-    floorMesh.rotation.x = -Math.PI / 2;
-    floorMesh.position.y = -1.1;
-    floorMesh.receiveShadow = true;
-    scene.add(floorMesh);
-
+    // Ground contact AO shadow oval right on the concrete runway surface (y = 0.007)
     const shadowTex = createSoftContactShadowTexture();
-    const contactGeo = new THREE.PlaneGeometry(11.6, 9.2);
+    const contactGeo = new THREE.PlaneGeometry(11.0, 8.8);
     const contactMat = new THREE.MeshBasicMaterial({
       map: shadowTex,
       transparent: true,
+      opacity: envPreset === 'night' ? 0.56 : envPreset === 'overcast' ? 0.44 : 0.34,
       depthWrite: false,
       polygonOffset: true,
-      polygonOffsetFactor: -1,
+      polygonOffsetFactor: -2,
     });
+    contactMatRef.current = contactMat;
     const contactMesh = new THREE.Mesh(contactGeo, contactMat);
     contactMesh.rotation.x = -Math.PI / 2;
-    contactMesh.position.y = -1.095;
+    contactMesh.position.y = 0.007;
     scene.add(contactMesh);
 
     let loadedRoot: THREE.Group | null = null;
@@ -606,7 +631,6 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
           if (obj instanceof THREE.Mesh) {
             obj.castShadow = true;
             obj.receiveShadow = true;
-            // Clone material so highlight modifications never bleed across shared material slots
             if (Array.isArray(obj.material)) {
               obj.material = obj.material.map((m) => m.clone());
             } else if (obj.material) {
@@ -616,11 +640,10 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
             mats.forEach((mat) => {
               if (mat instanceof THREE.MeshStandardMaterial) {
                 mat.envMapIntensity = 0.85;
-                // Preserve glazing clarity on cockpit & nose turrets
                 if (mat.transparent && mat.opacity < 0.95) {
                   mat.depthWrite = false;
-                  mat.roughness = Math.min(mat.roughness, 0.18);
-                  mat.metalness = 0.15;
+                  mat.roughness = Math.min(mat.roughness, 0.16);
+                  mat.metalness = 0.14;
                 }
               }
             });
@@ -628,18 +651,34 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
           }
         });
 
+        // Ground landing gear wheels precisely flush onto the runway at y = 0.000
+        const initialBounds = new THREE.Box3().setFromObject(root);
+        const yOffset = Number.isFinite(initialBounds.min.y) ? -initialBounds.min.y : 0.92;
+        root.position.y = yOffset;
+
         scene.add(root);
         allModelMeshesRef.current = collectedMeshes;
 
-        // Seat floor flush below aircraft landing gear tires
-        const modelBounds = new THREE.Box3().setFromObject(root);
-        const floorY = Number.isFinite(modelBounds.min.y) ? modelBounds.min.y - 0.015 : -1.1;
-        floorYRef.current = floorY;
-        floorMesh.position.y = floorY;
-        contactMesh.position.y = floorY + 0.004;
+        // Build tight fuselage core collider box so camera cannot pass inside hull
+        const groundedBounds = new THREE.Box3().setFromObject(root);
+        const coreBox = groundedBounds.clone();
+        coreBox.min.x *= 0.22;
+        coreBox.max.x *= 0.22;
+        coreBox.min.y = 0.25;
+        coreBox.max.y = Math.max(groundedBounds.max.y * 0.72, 0.9);
+        coreBox.min.z *= 0.75;
+        coreBox.max.z *= 0.75;
+        aircraftCoreBoxRef.current = coreBox;
 
-        compGeoRef.current = resolveComponentGeometry(root, equipment.components);
+        const resolved = resolveComponentGeometry(root, equipment.components, yOffset);
+        compGeoRef.current = resolved.map;
+        airfield.setWheelChocks(resolved.mainWheelContacts);
+
+        if (!isSoftwareGl) {
+          renderer.compile(scene, camera);
+        }
         setIsModelReady(true);
+        scheduleRenderRef.current?.();
       },
       (evt) => {
         if (disposed) return;
@@ -653,12 +692,12 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
       () => {
         if (disposed) return;
         setLoadError(
-          `Could not download 3D model asset (${equipment.glbPath}). Switching to temporary technical schematic.`
+          `Could not download 3D model asset (${glbPath}). Switching to temporary technical schematic.`
         );
       }
     );
 
-    // Raycast selection (click without drag)
+    // Raycast component selection on click without drag
     const raycaster = new THREE.Raycaster();
     const pointerDownPos = { x: 0, y: 0 };
 
@@ -702,14 +741,14 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
       camera.aspect = asp;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      scheduleRenderRef.current?.();
     });
     ro.observe(mount);
 
-    // Collision-free annotation projection
     let lastPinCheck = 0;
     const tempVec = new THREE.Vector3();
     const clock = new THREE.Clock();
-    let rafId = 0;
+    let frameId = 0;
 
     const projectAnnotations = (rect: DOMRect) => {
       if (!showAnnotationsRef.current) {
@@ -755,7 +794,6 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
         });
       });
 
-      // Place highest-priority pins first; gently nudge or suppress overlaps
       candidates.sort((a, b) => b.priority - a.priority || a.depth - b.depth);
 
       const placed: { x: number; y: number }[] = [];
@@ -768,7 +806,6 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
         let overlaps = placed.some((p) => Math.hypot(p.x - px, p.y - py) < minSpacing);
 
         if (overlaps) {
-          // Try radial nudge away from model screen center so label stays legible & non-overlapping
           const outAngle = Math.atan2(py - cy, px - cx);
           const nudgeAngles = [
             outAngle,
@@ -812,49 +849,131 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
         };
       });
 
-      // Keep display order sorted by index for React key stability
       resolved.sort((a, b) => a.index - b.index);
       setAnnotations(resolved);
     };
 
-    const animate = () => {
-      if (disposed) return;
-      rafId = requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.05);
+    function afterDraw(cb: () => void) {
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      if (typeof gl.fenceSync !== 'function') {
+        frameId = window.setTimeout(cb, 30);
+        return;
+      }
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      const poll = () => {
+        if (disposed) {
+          if (sync) gl.deleteSync(sync);
+          return;
+        }
+        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+        if (state === gl.UNSIGNALED) {
+          frameId = window.setTimeout(poll, 5);
+        } else {
+          if (sync) gl.deleteSync(sync);
+          cb();
+        }
+      };
+      frameId = window.setTimeout(poll, 5);
+    }
 
+    const renderFrame = () => {
+      const dt = Math.min(clock.getDelta(), 0.05);
+      if (!isSoftwareGl) {
+        airfield.cloudMesh.rotation.y += dt * 0.0045;
+      }
+
+      const wasAnimating = Boolean(animGoalRef.current);
       if (animGoalRef.current) {
         const goal = animGoalRef.current;
-        const speed = 7.5;
-        camera.position.x = THREE.MathUtils.damp(camera.position.x, goal.pos.x, speed, dt);
-        camera.position.y = THREE.MathUtils.damp(camera.position.y, goal.pos.y, speed, dt);
-        camera.position.z = THREE.MathUtils.damp(camera.position.z, goal.pos.z, speed, dt);
-        controls.target.x = THREE.MathUtils.damp(controls.target.x, goal.target.x, speed, dt);
-        controls.target.y = THREE.MathUtils.damp(controls.target.y, goal.target.y, speed, dt);
-        controls.target.z = THREE.MathUtils.damp(controls.target.z, goal.target.z, speed, dt);
-        if (
-          camera.position.distanceTo(goal.pos) < 0.03 &&
-          controls.target.distanceTo(goal.target) < 0.03
-        ) {
+        const u =
+          goal.durationMs <= 0
+            ? 1
+            : THREE.MathUtils.clamp((performance.now() - goal.startTime) / goal.durationMs, 0, 1);
+        const eased = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+        camera.position.lerpVectors(goal.startPos, goal.pos, eased);
+        controls.target.lerpVectors(goal.startTarget, goal.target, eased);
+        if (u >= 1) {
+          camera.position.copy(goal.pos);
+          controls.target.copy(goal.target);
           animGoalRef.current = null;
         }
       }
 
       controls.update();
+
+      // Hard Camera Collision Enforcement: keep camera above concrete runway & outside hangars/tower/aircraft core
+      if (camera.position.y < 0.34) camera.position.y = 0.34;
+      if (controls.target.y < 0.15) controls.target.y = 0.15;
+      const lateralDist = Math.hypot(camera.position.x, camera.position.z);
+      if (lateralDist > 85) {
+        const scale = 85 / lateralDist;
+        camera.position.x *= scale;
+        camera.position.z *= scale;
+      }
+      airfield.colliders.forEach((box) => pushCameraOutsideBox(camera.position, box));
+      if (aircraftCoreBoxRef.current) {
+        pushCameraOutsideBox(camera.position, aircraftCoreBoxRef.current);
+      }
+
       renderer.render(scene, camera);
 
       const now = performance.now();
-      if (now - lastPinCheck > 70 && Object.keys(compGeoRef.current).length > 0) {
+      const justFinished = wasAnimating && !animGoalRef.current;
+      if (
+        Object.keys(compGeoRef.current).length > 0 &&
+        (isSoftwareGl || justFinished || now - lastPinCheck > 70)
+      ) {
         lastPinCheck = now;
         projectAnnotations(renderer.domElement.getBoundingClientRect());
       }
     };
-    animate();
+
+    let softwareRendering = false;
+    let softwareDirty = false;
+    const requestSoftwareRender = () => {
+      if (disposed || !isSoftwareGl) return;
+      if (softwareRendering) {
+        softwareDirty = true;
+        return;
+      }
+      softwareRendering = true;
+      frameId = requestAnimationFrame(() => {
+        if (disposed) return;
+        renderFrame();
+        afterDraw(() => {
+          softwareRendering = false;
+          if (!disposed && (softwareDirty || animGoalRef.current)) {
+            softwareDirty = false;
+            requestSoftwareRender();
+          }
+        });
+      });
+    };
+
+    const tick = () => {
+      if (disposed) return;
+      renderFrame();
+      frameId = requestAnimationFrame(tick);
+    };
+
+    if (isSoftwareGl) {
+      scheduleRenderRef.current = requestSoftwareRender;
+      controls.addEventListener('change', requestSoftwareRender);
+      requestSoftwareRender();
+    } else {
+      scheduleRenderRef.current = null;
+      frameId = requestAnimationFrame(tick);
+    }
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(rafId);
+      scheduleRenderRef.current = null;
+      cancelAnimationFrame(frameId);
+      clearTimeout(frameId);
       ro.disconnect();
       controls.removeEventListener('start', stopAutoCam);
+      controls.removeEventListener('change', requestSoftwareRender);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
@@ -874,6 +993,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
         }
       });
 
+      airfield.dispose();
       shadowTex.dispose();
       envTarget.dispose();
       roomEnv.dispose();
@@ -885,27 +1005,36 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
       rendererRef.current = null;
       cameraRef.current = null;
       controlsRef.current = null;
+      airfieldRef.current = null;
+      contactMatRef.current = null;
       lightsRef.current = null;
-      floorMatRef.current = null;
       compGeoRef.current = {};
       allModelMeshesRef.current = [];
+      aircraftCoreBoxRef.current = null;
     };
   }, [equipment.id, equipment.glbPath]);
 
   const showFallbackSchematic = !hasGlb || Boolean(loadError);
+
+  const envPresetIcon = (id: AirfieldEnvPresetId) => {
+    if (id === 'overcast') return <CloudRain size={12} />;
+    if (id === 'clear') return <Sun size={12} />;
+    if (id === 'sunset') return <Sunset size={12} />;
+    return <Moon size={12} />;
+  };
 
   return (
     <div
       ref={wrapperRef}
       className={cn(
         'relative rounded-2xl border overflow-hidden flex flex-col shadow-2xl',
-        isFullscreen ? 'h-screen w-screen rounded-none' : 'min-h-[540px] sm:h-[580px] lg:h-[600px]',
+        isFullscreen ? 'h-screen w-screen rounded-none' : 'min-h-[550px] sm:h-[600px] lg:h-[620px]',
         isDarkTheme
-          ? 'bg-[#090d14] border-slate-700/80 text-slate-100'
+          ? 'bg-[#0b1018] border-slate-700/80 text-slate-100'
           : 'bg-[#17120c] border-amber-900/50 text-amber-50'
       )}
     >
-      {/* Clean Museum Top Header Bar */}
+      {/* Clean Museum Top Header Bar + Historical Atmosphere Switcher */}
       <div
         className={cn(
           'flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b z-20',
@@ -914,7 +1043,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
       >
         <div className="min-w-0">
           <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-400">
-            Digital Aviation Hangar · {equipment.country}
+            RAF Wartime Airfield Station · {equipment.country}
           </p>
           <h3 className="text-sm sm:text-base font-black truncate">
             {equipment.name}{' '}
@@ -923,25 +1052,30 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {/* Lighting Preset Selector */}
+          {/* Historical Airfield Atmosphere Presets */}
           {!showFallbackSchematic && (
-            <div className="flex items-center rounded-lg border border-slate-700/90 bg-black/40 p-0.5">
-              <Sun size={12} className="mx-1.5 text-amber-300 shrink-0" />
-              {(Object.keys(LIGHTING_PRESETS) as LightingPresetId[]).map((presetKey) => (
-                <button
-                  key={presetKey}
-                  type="button"
-                  onClick={() => setLightingPreset(presetKey)}
-                  className={cn(
-                    'px-2 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer',
-                    lightingPreset === presetKey
-                      ? 'bg-amber-500 text-stone-950'
-                      : 'text-slate-300 hover:text-white'
-                  )}
-                >
-                  {LIGHTING_PRESETS[presetKey].label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center rounded-lg border border-slate-700/90 bg-black/45 p-0.5 gap-0.5">
+              {(Object.keys(AIRFIELD_ENV_PRESETS) as AirfieldEnvPresetId[]).map((presetKey) => {
+                const cfg = AIRFIELD_ENV_PRESETS[presetKey];
+                const active = envPreset === presetKey;
+                return (
+                  <button
+                    key={presetKey}
+                    type="button"
+                    onClick={() => setEnvPreset(presetKey)}
+                    title={cfg.label}
+                    className={cn(
+                      'px-2 py-1 rounded text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer',
+                      active
+                        ? 'bg-amber-500 text-stone-950'
+                        : 'text-slate-300 hover:text-white'
+                    )}
+                  >
+                    {envPresetIcon(presetKey)}
+                    <span>{cfg.shortLabel}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
 
@@ -974,8 +1108,8 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
         </div>
       </div>
 
-      {/* Central Unobstructed Viewport */}
-      <div className="relative flex-1 min-h-[340px] sm:min-h-[420px] overflow-hidden">
+      {/* Central Unobstructed Airfield Viewport */}
+      <div className="relative flex-1 min-h-[350px] sm:min-h-[430px] overflow-hidden">
         {!showFallbackSchematic ? (
           <div key="webgl-stage" className="relative w-full h-full">
             <div
@@ -990,9 +1124,9 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
 
             {/* Real Determinate Loading Overlay */}
             {!isModelReady && (
-              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#090d14]/92 px-6 text-center">
+              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#0b1018]/92 px-6 text-center">
                 <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
-                  Loading Historical CAD Geometry
+                  Preparing RAF Airfield &amp; CAD Airframe
                 </p>
                 <p className="text-sm font-semibold text-slate-200 mt-1">{equipment.name}</p>
                 <div className="w-64 h-2 bg-slate-800 rounded-full overflow-hidden mt-3 border border-slate-700">
@@ -1035,7 +1169,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
                         'w-7 h-7 rounded-full text-[11px] font-black flex items-center justify-center border-2 transition-transform shadow-lg cursor-pointer',
                         isSelected
                           ? 'bg-amber-400 text-stone-950 border-white scale-110 ring-2 ring-amber-400/60'
-                          : 'bg-slate-950/90 text-slate-100 border-cyan-400/80 hover:border-amber-300 hover:scale-110'
+                          : 'bg-slate-950/90 text-slate-100 border-amber-300/80 hover:border-cyan-300 hover:scale-110'
                       )}
                     >
                       {pin.index}
@@ -1050,7 +1184,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
                 );
               })}
 
-            {/* Fullscreen quick component readout so info remains readable inside fullscreen */}
+            {/* Fullscreen quick component readout */}
             {isFullscreen && activeComponent && (
               <div className="absolute bottom-3 left-3 max-w-sm p-3.5 rounded-xl bg-slate-950/92 border border-amber-400/60 shadow-2xl z-20">
                 <div className="flex items-center justify-between gap-2">
@@ -1072,7 +1206,6 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
             )}
           </div>
         ) : (
-          /* Honest Temporary Fallback (e.g. Ki-43 Hayabusa or WebGL Error) */
           <div
             key="fallback-stage"
             className="w-full h-full overflow-y-auto p-4 sm:p-6 bg-[#06101c] flex flex-col justify-between gap-3"
@@ -1082,7 +1215,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
               <div className="text-xs">
                 <p className="font-bold">
                   {loadError
-                    ? '3D Viewport Unavailable — Temporary Orthographic Schematic'
+                    ? '3D Airfield Viewport Unavailable — Temporary Orthographic Schematic'
                     : 'Verified 3D CAD Scan Pending — Temporary Educational Schematic'}
                 </p>
                 <p className="opacity-85 mt-0.5">
@@ -1105,7 +1238,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
         )}
       </div>
 
-      {/* Responsive Two-Group Bottom Museum Control Bar */}
+      {/* Responsive Two-Group Bottom Camera & Exploration Bar */}
       {!showFallbackSchematic && (
         <div
           className={cn(
@@ -1202,12 +1335,12 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
         </div>
       )}
 
-      {/* Subtle Attribution / Navigation Cue Footer */}
+      {/* Subtle Attribution / Airfield Exploration Cue Footer */}
       <div className="px-4 py-1.5 bg-black/60 border-t border-white/5 text-[10px] text-slate-400 flex flex-wrap items-center justify-between gap-2">
         <span>
           {showFallbackSchematic
             ? 'Click schematic zones or Component Explorer buttons below to inspect assemblies'
-            : `Drag to ${interactionMode === 'pan' ? 'pan' : 'orbit 360°'} · Scroll/pinch to zoom · Click aircraft assemblies or numbered pins to inspect`}
+            : `${AIRFIELD_ENV_PRESETS[envPreset].label} · Drag to ${interactionMode === 'pan' ? 'pan' : 'orbit 360°'} · Scroll/pinch to zoom · Click assemblies or numbered pins`}
         </span>
         {equipment.attribution && <span className="opacity-80">{equipment.attribution}</span>}
       </div>
