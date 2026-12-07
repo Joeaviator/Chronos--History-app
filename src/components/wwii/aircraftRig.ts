@@ -1,5 +1,14 @@
 import * as THREE from 'three';
 import { WwiiEquipment, WwiiEquipmentComponent } from '../../data/wwii/types';
+import {
+  SPITFIRE_HIDDEN_NODE_NAMES,
+  SpitfireGroundAudit,
+  SpitfireLiveryId,
+  buildSculptedRotolFourBladeProp,
+  buildSpitfireCockpitInteriorDetails,
+  buildSpitfireLiveryTexture,
+  createSpitfireSurfaceMaps,
+} from './spitfireDetail';
 
 export interface AircraftPhysicalSpec {
   massKg: number;
@@ -116,6 +125,10 @@ export interface AircraftMechanicalRig {
     textures: THREE.Texture[];
   };
   applyVisualState: (state: AircraftSimVisualState) => void;
+  setPaintScheme: (schemeId: string) => void;
+  setWireframeMode: (enabled: boolean) => void;
+  setInspectionLift: (liftY: number) => void;
+  getGroundAudit: () => SpitfireGroundAudit;
   getWorldWheelContacts: (outLeft: THREE.Vector3, outRight: THREE.Vector3, outTail: THREE.Vector3) => void;
   getWorldPropHubs: (outHubs: THREE.Vector3[]) => void;
   getCoreColliderBox: (targetBox: THREE.Box3) => void;
@@ -440,42 +453,65 @@ function addProceduralMustangCanopy(
   return canopy;
 }
 
-function tuneMeshMaterial(
-  mesh: THREE.Mesh,
-  aircraftId: string,
-  isSoftwareGl: boolean,
-  disposableMats: THREE.Material[]
-) {
+interface TuneContext {
+  aircraftId: string;
+  isSoftwareGl: boolean;
+  disposableMats: THREE.Material[];
+  spitfireSurfaceMaps?: { bumpMap: THREE.Texture; roughnessMap: THREE.Texture };
+  spitfireReferenceSkinMat?: THREE.MeshStandardMaterial;
+  spitfireSkinMaterials: THREE.MeshStandardMaterial[];
+}
+
+function tuneMeshMaterial(mesh: THREE.Mesh, ctx: TuneContext) {
+  const { aircraftId, isSoftwareGl, disposableMats } = ctx;
   const lowerName = (mesh.name || '').toLowerCase();
+  const canonName = lowerName.replace(/\./g, '');
+  const isSpitfire = aircraftId === 'spitfire';
+  const isExplicitFrame =
+    canonName === 'canopyframe' ||
+    canonName === 'fightercanopy' ||
+    /frame|tour|seal|handle|armour|release/.test(canonName);
   const isGlass =
-    /vitre|verriere|glass|canopyglass|rain/.test(lowerName) &&
-    !/frame|tour|seal|handle|armour|release/.test(lowerName);
+    !isExplicitFrame && /vitre|verriere|glass|canopyglass|rain/.test(canonName);
+  const isWheelHub = isSpitfire && (canonName === 'wheel1l' || canonName === 'wheel1r');
   const isTire =
-    (/roue|wheel|tyre|tire/.test(lowerName) &&
-      !/door|well|fairing|hub|stop|strut|leg|pivit|arm|link|bolt/.test(lowerName)) ||
-    lowerName === 'tyre';
-  const isChromeStrut = /lowerstrut|axed2|axeg2|shaft|piston|scissors/.test(lowerName);
-  const isPropOrSpinner = /helice|prop|bol|spinner|prophub|sirene/.test(lowerName);
+    (!isWheelHub &&
+      /roue|wheel|tyre|tire/.test(canonName) &&
+      !/door|well|fairing|hub|stop|strut|leg|pivit|arm|link|bolt/.test(canonName)) ||
+    canonName === 'tyre';
+  const isExhaust = isSpitfire && canonName.includes('exhaust');
+  const isChromeStrut =
+    /lowerstrut|axed2|axeg2|shaft|piston|scissors/.test(canonName) ||
+    (isSpitfire && (canonName === 'gearl' || canonName === 'gearr' || canonName === 'tailgear'));
+  const isPropOrSpinner = /helice|prop|bol|spinner|prophub|sirene/.test(canonName);
 
   const srcMats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
   const tuned = srcMats.map((orig) => {
     if (!orig) return orig;
     const std = orig as THREE.MeshStandardMaterial;
     const origOpacity = typeof std.opacity === 'number' ? std.opacity : 1;
-    const matIsGlass = isGlass || (Boolean(std.transparent) && origOpacity < 0.9);
+    const matIsGlass =
+      !isExplicitFrame && (isGlass || (Boolean(std.transparent) && origOpacity < 0.9));
 
     if (matIsGlass) {
       const phys = new THREE.MeshPhysicalMaterial({
-        color: std.color ? std.color.clone() : new THREE.Color('#c8dce8'),
-        map: std.map || null,
-        roughness: isSoftwareGl ? 0.14 : 0.08,
-        metalness: 0.05,
-        clearcoat: isSoftwareGl ? 0.32 : 0.9,
-        clearcoatRoughness: 0.08,
+        color: isSpitfire
+          ? new THREE.Color('#d2e4ee')
+          : std.color
+            ? std.color.clone()
+            : new THREE.Color('#c8dce8'),
+        map: isSpitfire ? null : std.map || null,
+        roughness: isSoftwareGl ? 0.1 : 0.055,
+        metalness: 0.06,
+        clearcoat: isSoftwareGl ? 0.45 : 0.95,
+        clearcoatRoughness: 0.06,
+        reflectivity: 0.9,
         transparent: true,
-        opacity: THREE.MathUtils.clamp(origOpacity < 0.9 ? origOpacity : 0.42, 0.28, 0.55),
+        opacity: isSpitfire
+          ? 0.34
+          : THREE.MathUtils.clamp(origOpacity < 0.9 ? origOpacity : 0.42, 0.28, 0.55),
         depthWrite: false,
-        envMapIntensity: 1.35,
+        envMapIntensity: 1.5,
         side: THREE.DoubleSide,
       });
       phys.userData.baseOpacity = phys.opacity;
@@ -484,25 +520,73 @@ function tuneMeshMaterial(
       return phys;
     }
 
+    // Spitfire metal canopy frames were erroneously exported as translucent blue glass in GLB:
+    // replace with solid painted RAF camouflage aluminum material matching airframe skin!
+    if (isSpitfire && isExplicitFrame && ctx.spitfireReferenceSkinMat) {
+      const frameMat = ctx.spitfireReferenceSkinMat.clone();
+      frameMat.transparent = false;
+      frameMat.opacity = 1;
+      frameMat.roughness = 0.52;
+      frameMat.metalness = 0.24;
+      frameMat.envMapIntensity = 0.72;
+      frameMat.color.set('#465245'); // Painted RAF Dark Green / Grey-Green metal canopy frame
+      frameMat.map = null;
+      if (ctx.spitfireSurfaceMaps) {
+        frameMat.bumpMap = ctx.spitfireSurfaceMaps.bumpMap;
+        frameMat.bumpScale = 0.008;
+        frameMat.roughnessMap = ctx.spitfireSurfaceMaps.roughnessMap;
+      }
+      frameMat.userData.baseOpacity = 1;
+      disposableMats.push(frameMat);
+      return frameMat;
+    }
+
+    if (isExhaust) {
+      const exMat = new THREE.MeshStandardMaterial({
+        color: '#3a2a22', // Heat-blued Merlin ejector manifold steel-bronze
+        roughness: 0.44,
+        metalness: 0.74,
+        envMapIntensity: 0.95,
+      });
+      exMat.userData.baseOpacity = 1;
+      disposableMats.push(exMat);
+      return exMat;
+    }
+
+    if (isWheelHub) {
+      const hubMat = new THREE.MeshStandardMaterial({
+        color: '#8c949c',
+        roughness: 0.34,
+        metalness: 0.68,
+        envMapIntensity: 0.95,
+      });
+      hubMat.userData.baseOpacity = 1;
+      disposableMats.push(hubMat);
+      return hubMat;
+    }
+
     const cloned = std.clone();
     if (cloned instanceof THREE.MeshStandardMaterial) {
       if (isTire) {
-        cloned.roughness = Math.max(cloned.roughness, 0.88);
-        cloned.metalness = 0.04;
-        cloned.envMapIntensity = 0.32;
+        cloned.roughness = Math.max(cloned.roughness, 0.9);
+        cloned.metalness = 0.03;
+        cloned.envMapIntensity = 0.28;
         if (cloned.color.r + cloned.color.g + cloned.color.b < 0.08) {
-          cloned.color.set('#1b1d20');
+          cloned.color.set('#1a1c1e');
         }
       } else if (isChromeStrut) {
-        cloned.metalness = 0.84;
-        cloned.roughness = 0.22;
-        cloned.envMapIntensity = 1.15;
+        cloned.metalness = isSpitfire ? 0.78 : 0.84;
+        cloned.roughness = isSpitfire ? 0.26 : 0.22;
+        cloned.envMapIntensity = 1.1;
+        if (isSpitfire) {
+          cloned.map = null;
+          cloned.color.set('#8f98a0');
+        }
       } else if (isPropOrSpinner) {
-        cloned.roughness = THREE.MathUtils.clamp(cloned.roughness, 0.36, 0.52);
-        cloned.metalness = THREE.MathUtils.clamp(cloned.metalness, 0.22, 0.45);
-        cloned.envMapIntensity = 0.85;
+        cloned.roughness = THREE.MathUtils.clamp(cloned.roughness, 0.36, 0.5);
+        cloned.metalness = THREE.MathUtils.clamp(cloned.metalness, 0.2, 0.42);
+        cloned.envMapIntensity = 0.82;
       } else if (aircraftId === 'p51-mustang') {
-        // Bare brushed aluminum Alclad fuselage/wings vs matte glare/panel accents
         const lum = cloned.color.r * 0.3 + cloned.color.g * 0.59 + cloned.color.b * 0.11;
         if (lum > 0.45) {
           cloned.metalness = Math.max(cloned.metalness, 0.66);
@@ -513,8 +597,18 @@ function tuneMeshMaterial(
           cloned.metalness = Math.min(cloned.metalness, 0.22);
           cloned.envMapIntensity = 0.65;
         }
+      } else if (isSpitfire) {
+        // Authentic WWII Spitfire stressed-skin Alclad finish with flush rivet & panel bump/roughness
+        cloned.roughness = 0.56;
+        cloned.metalness = 0.18;
+        cloned.envMapIntensity = 0.68;
+        if (ctx.spitfireSurfaceMaps && cloned.map && !lowerName.includes('interiour')) {
+          cloned.bumpMap = ctx.spitfireSurfaceMaps.bumpMap;
+          cloned.bumpScale = 0.011;
+          cloned.roughnessMap = ctx.spitfireSurfaceMaps.roughnessMap;
+          ctx.spitfireSkinMaterials.push(cloned);
+        }
       } else {
-        // Calibrated historical wartime matte/satin painted skin (avoids toy plastic sheen)
         cloned.roughness = Math.max(cloned.roughness, 0.56);
         cloned.metalness = Math.min(cloned.metalness, 0.28);
         cloned.envMapIntensity = 0.65;
@@ -565,12 +659,49 @@ export function buildAircraftMechanicalRig(
   modelRoot.scale.set(1, 1, 1);
   modelRoot.updateMatrixWorld(true);
 
+  const spitfireSurfaceMaps = id === 'spitfire' ? createSpitfireSurfaceMaps() : undefined;
+  if (spitfireSurfaceMaps) {
+    disposableTex.push(spitfireSurfaceMaps.bumpMap, spitfireSurfaceMaps.roughnessMap);
+  }
+
+  let spitfireReferenceSkinMat: THREE.MeshStandardMaterial | undefined;
+  let origSpitfireSkinTex: THREE.Texture | null = null;
+  if (id === 'spitfire') {
+    modelRoot.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && !spitfireReferenceSkinMat) {
+        const cname = (obj.name || '').toLowerCase().replace(/\./g, '');
+        if (cname === 'fuselage' || cname === 'wingl') {
+          const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+          if (mat instanceof THREE.MeshStandardMaterial && mat.map) {
+            spitfireReferenceSkinMat = mat;
+            origSpitfireSkinTex = mat.map;
+          }
+        }
+      }
+    });
+  }
+
+  const tuneCtx: TuneContext = {
+    aircraftId: id,
+    isSoftwareGl,
+    disposableMats: disposableMat,
+    spitfireSurfaceMaps,
+    spitfireReferenceSkinMat,
+    spitfireSkinMaterials: [],
+  };
+
   const allMeshes: THREE.Mesh[] = [];
   const entries: MeshEntry[] = [];
 
   modelRoot.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
-      tuneMeshMaterial(obj, id, isSoftwareGl, disposableMat);
+      const lowerName = (obj.name || '').toLowerCase().replace(/\./g, '');
+      // Remove duplicate/variant wingtips, duplicate ailerons, and alternate tires on Spitfire before rigging
+      if (id === 'spitfire' && SPITFIRE_HIDDEN_NODE_NAMES.has(lowerName)) {
+        obj.visible = false;
+        return;
+      }
+      tuneMeshMaterial(obj, tuneCtx);
       allMeshes.push(obj);
       const box = new THREE.Box3().setFromObject(obj);
       const center = new THREE.Vector3();
@@ -579,7 +710,7 @@ export function buildAircraftMechanicalRig(
       box.getSize(size);
       entries.push({
         mesh: obj,
-        lowerName: (obj.name || '').toLowerCase(),
+        lowerName,
         box,
         center,
         size,
@@ -608,6 +739,15 @@ export function buildAircraftMechanicalRig(
   const unionBox = (list: MeshEntry[]) => {
     const b = new THREE.Box3();
     list.forEach((e) => b.union(e.box));
+    return b;
+  };
+
+  const unionLiveWorldBox = (list: MeshEntry[]) => {
+    const b = new THREE.Box3();
+    list.forEach((e) => {
+      _tmpBox.setFromObject(e.mesh);
+      b.union(_tmpBox);
+    });
     return b;
   };
 
@@ -691,20 +831,18 @@ export function buildAircraftMechanicalRig(
     const hub = entries.find((e) => e.lowerName.includes('prophub'));
     if (hub) {
       const bladeRadius = spec.propRadiusUnits;
-      const blades = addProceduralPropBlades(
-        4,
-        bladeRadius,
-        0.2,
-        '#1d2023',
-        false,
-        0,
-        0,
-        trackGeo,
-        trackMat
-      );
+      const blades = buildSculptedRotolFourBladeProp(bladeRadius, trackGeo, trackMat);
       blades.position.z = hub.box.min.z - hub.center.z + 0.14;
+      blades.traverse((ch) => {
+        if (ch instanceof THREE.Mesh) allMeshes.push(ch);
+      });
       propellers.push(createPropRigFromEntries(hub.center.clone(), [hub], bladeRadius, 1, blades));
     }
+    const cockpitDetail = buildSpitfireCockpitInteriorDetails(trackGeo, trackMat);
+    modelRoot.add(cockpitDetail);
+    cockpitDetail.traverse((ch) => {
+      if (ch instanceof THREE.Mesh) allMeshes.push(ch);
+    });
   } else if (id === 'bf109') {
     const hub = entries.find((e) => e.lowerName === 'prophub');
     if (hub) {
@@ -847,12 +985,12 @@ export function buildAircraftMechanicalRig(
       attachEntries(doorConfig.entries, doorGroup);
     }
 
-    // Set retractGroup to deployed pose immediately to inspect true grounded contact!
+    // Set retractGroup to deployed pose immediately & measure LIVE world wheel bounds (never stale cached box!)
     if (retractAxis === 'z') retractGroup.rotation.z = deployedAngle;
     else retractGroup.rotation.x = deployedAngle;
     modelRoot.updateMatrixWorld(true);
 
-    const deployedWheelBox = unionBox(wheelEntries);
+    const deployedWheelBox = unionLiveWorldBox(wheelEntries);
     const deployedCenter = new THREE.Vector3();
     deployedWheelBox.getCenter(deployedCenter);
     const deployedSize = new THREE.Vector3();
@@ -1012,15 +1150,28 @@ export function buildAircraftMechanicalRig(
       registerGearSide('tail', new THREE.Vector3(0, -0.06, -3.28), 'x', 0, 0, [], tailStrut, tailWheel, 'x', 1);
     }
   } else if (id === 'spitfire') {
-    // Initially folded flat inside wing wells in GLB -> rotate down -82° (L) / +82° (R) around Z
+    // Initially folded flat inside wing wells in GLB -> rotate down -78° (L) / +78° (R) around Z for authentic slight outward track splay
     for (const side of ['left', 'right'] as const) {
-      const s = side === 'left' ? '.l' : '.r';
+      const s = side === 'left' ? 'l' : 'r';
       const struts = entries.filter((e) => e.lowerName === `gear${s}`);
-      const wheels = entries.filter((e) => e.lowerName.startsWith('wheel') && e.lowerName.endsWith(s));
+      const wheels = entries.filter(
+        (e) => e.lowerName === `wheel${s}` || e.lowerName === `wheel1${s}`
+      );
       const pivot = new THREE.Vector3(side === 'left' ? 0.49 : -0.49, -0.74, 1.32);
-      registerGearSide(side, pivot, 'z', 0, side === 'left' ? -1.43 : 1.43, [], struts, wheels, 'y', side === 'left' ? -1 : 1);
+      registerGearSide(
+        side,
+        pivot,
+        'z',
+        0,
+        side === 'left' ? -1.36 : 1.36,
+        [],
+        struts,
+        wheels,
+        'y',
+        side === 'left' ? -1 : 1
+      );
     }
-    const tailWheel = entries.filter((e) => e.lowerName.startsWith('tailwheel'));
+    const tailWheel = entries.filter((e) => e.lowerName === 'tailwheel');
     const tailStrut = entries.filter((e) => e.lowerName.startsWith('tailgear'));
     if (tailWheel.length) {
       registerGearSide('tail', new THREE.Vector3(0, -0.36, -3.15), 'x', 0, 0, [], tailStrut, tailWheel, 'x', 1);
@@ -1028,9 +1179,9 @@ export function buildAircraftMechanicalRig(
   } else if (id === 'bf109') {
     // Initially folded in GLB -> unfold downward -62° (L) / +62° (R)
     for (const side of ['left', 'right'] as const) {
-      const s = side === 'left' ? '.l' : '.r';
+      const s = side === 'left' ? 'l' : 'r';
       const struts = entries.filter((e) => e.lowerName === `gear1${s}`);
-      const wheels = entries.filter((e) => (e.lowerName === `wheel1${s}` || e.lowerName === `wheel2${s}`));
+      const wheels = entries.filter((e) => e.lowerName === `wheel1${s}` || e.lowerName === `wheel2${s}`);
       const doors = entries.filter((e) => e.lowerName === `geardoor2${s}`);
       const pivot = new THREE.Vector3(side === 'left' ? 0.3 : -0.3, -0.87, 1.94);
       registerGearSide(
@@ -1061,10 +1212,10 @@ export function buildAircraftMechanicalRig(
   } else if (id === 'fw190') {
     // Outboard hinged inward in GLB -> unfold downward +78° (L) / -78° (R)
     for (const side of ['left', 'right'] as const) {
-      const s = side === 'left' ? '.l' : '.r';
+      const s = side === 'left' ? 'l' : 'r';
       const struts = entries.filter((e) => e.lowerName === `gear${s}`);
       const wheels = entries.filter((e) => e.lowerName === `wheel${s}` || e.lowerName === `stopwheel${s}`);
-      const doors = entries.filter((e) => e.lowerName.startsWith('wheeldoor1') && e.lowerName.includes(s));
+      const doors = entries.filter((e) => e.lowerName.startsWith('wheeldoor1') && e.lowerName.endsWith(s));
       const pivot = new THREE.Vector3(side === 'left' ? 1.96 : -1.96, -0.75, 2.24);
       registerGearSide(
         side,
@@ -1185,7 +1336,7 @@ export function buildAircraftMechanicalRig(
       tailWheelRadius = tailGear.wheelRadius;
       tailWheelContactZ = tailCZ;
 
-      // Exact Newton solver so world bottom of spherical tire (rotated center.y - r) aligns main & tail at y = 0!
+      // Initial Newton solver
       let theta = Math.atan2(
         avgMainCenterY - mainWheelRadius - (tailCY - tailWheelRadius),
         avgMainCenterZ - tailCZ
@@ -1279,7 +1430,7 @@ export function buildAircraftMechanicalRig(
     addControlMatches((n) => n === 'freind' || n === 'freing', 'diveBrake');
   }
   if (id === 'bf109') {
-    addControlMatches((n) => n.startsWith('slat.'), 'slat');
+    addControlMatches((n) => n.startsWith('slat'), 'slat');
   }
 
   // ---------------------------------------------------------------------------
@@ -1363,12 +1514,86 @@ export function buildAircraftMechanicalRig(
   }
 
   // ---------------------------------------------------------------------------
-  // 6. WRAP IN PHYSICS RIG PARENT & RESOLVE DYNAMIC TRACKED ANCHORS FOR PINS
+  // 6. WRAP IN PHYSICS RIG PARENT & CONVERGE EXACT FLUSH TIRE GROUND CONTACT (y=0)
   // ---------------------------------------------------------------------------
   const physicsRoot = new THREE.Group();
+  physicsRoot.add(modelRoot);
+
+  // Apply stationary oleo compression (0.18 main / 0.16 tail) and refine pitch/height via ACTUAL rotated tire AABB bounds!
+  const leftTireMeshes = leftGear
+    ? entries.filter((e) => e.lowerName === 'wheell' || e.lowerName === 'roueg' || e.lowerName === 'mainwheelleft').map((e) => e.mesh)
+    : [];
+  const rightTireMeshes = rightGear
+    ? entries.filter((e) => e.lowerName === 'wheelr' || e.lowerName === 'roued' || e.lowerName === 'mainwheelright').map((e) => e.mesh)
+    : [];
+  const tailTireMeshes = tailGear
+    ? entries.filter((e) => e.lowerName === 'tailwheel' || e.lowerName === 'rouea').map((e) => e.mesh)
+    : [];
+
+  const applyRestingOleo = () => {
+    gears.forEach((gear) => {
+      const comp01 = gear.side === 'tail' ? 0.16 : 0.18;
+      const stroke = comp01 * spec.strutStrokeUnits;
+      if (gear.retractAxis === 'z' && gear.deployedRetractAngleZ !== 0) {
+        gear.oleoGroup.position.set(
+          stroke * Math.sin(gear.deployedRetractAngleZ),
+          stroke * Math.cos(gear.deployedRetractAngleZ),
+          0
+        );
+      } else {
+        gear.oleoGroup.position.set(0, stroke, 0);
+      }
+    });
+  };
+  applyRestingOleo();
+
+  const measureTireListMinY = (meshes: THREE.Mesh[]) => {
+    let minY = Infinity;
+    meshes.forEach((m) => {
+      _tmpBox.setFromObject(m);
+      if (Number.isFinite(_tmpBox.min.y)) minY = Math.min(minY, _tmpBox.min.y);
+    });
+    return minY;
+  };
+
+  if (leftTireMeshes.length || rightTireMeshes.length) {
+    for (let pass = 0; pass < 3; pass++) {
+      modelRoot.rotation.set(restPitchRad, 0, 0);
+      modelRoot.position.set(0, restHeightY, 0);
+      physicsRoot.updateMatrixWorld(true);
+
+      const mainMin = Math.min(
+        leftTireMeshes.length ? measureTireListMinY(leftTireMeshes) : Infinity,
+        rightTireMeshes.length ? measureTireListMinY(rightTireMeshes) : Infinity
+      );
+      const tailMin = tailTireMeshes.length ? measureTireListMinY(tailTireMeshes) : mainMin;
+      if (Number.isFinite(mainMin) && Number.isFinite(tailMin)) {
+        const pitchErr = mainMin - tailMin;
+        const wheelBase = Math.max(2.0, mainWheelContactZ - tailWheelContactZ);
+        restPitchRad = THREE.MathUtils.clamp(
+          restPitchRad + Math.atan2(pitchErr, wheelBase),
+          -0.34,
+          -0.04
+        );
+        restHeightY -= (mainMin + tailMin) * 0.5;
+      }
+    }
+    // Final vertical shift so lowest wheel sits flush at y = +0.002m above concrete (zero sinking!)
+    modelRoot.rotation.set(restPitchRad, 0, 0);
+    modelRoot.position.set(0, restHeightY, 0);
+    physicsRoot.updateMatrixWorld(true);
+    const finalLowestTire = Math.min(
+      leftTireMeshes.length ? measureTireListMinY(leftTireMeshes) : Infinity,
+      rightTireMeshes.length ? measureTireListMinY(rightTireMeshes) : Infinity,
+      tailTireMeshes.length ? measureTireListMinY(tailTireMeshes) : Infinity
+    );
+    if (Number.isFinite(finalLowestTire)) {
+      restHeightY += 0.002 - finalLowestTire;
+    }
+  }
+
   modelRoot.rotation.x = restPitchRad;
   modelRoot.position.y = restHeightY;
-  physicsRoot.add(modelRoot);
   physicsRoot.updateMatrixWorld(true);
 
   // Resolve Component Explorer anchors that ride WITH their parent mesh dynamically!
@@ -1436,10 +1661,52 @@ export function buildAircraftMechanicalRig(
   });
 
   // ---------------------------------------------------------------------------
-  // 7. ZERO-GC RUNTIME VISUAL STATE APPLICATION
+  // 7. ZERO-GC RUNTIME VISUAL STATE, LIVERIES, WIREFRAME & GROUND CONTACT AUDIT
   // ---------------------------------------------------------------------------
+  let inspectionLiftY = 0;
+  const liveryCache: Partial<Record<SpitfireLiveryId, THREE.CanvasTexture>> = {};
+
+  const setPaintScheme = (schemeId: string) => {
+    if (id !== 'spitfire' || !origSpitfireSkinTex || tuneCtx.spitfireSkinMaterials.length === 0) return;
+    const validId: SpitfireLiveryId =
+      schemeId === 'normandy-stripes' || schemeId === 'med-sand' ? schemeId : 'bob-tls';
+    if (!liveryCache[validId]) {
+      const built = buildSpitfireLiveryTexture(origSpitfireSkinTex, validId);
+      if (built) {
+        liveryCache[validId] = built;
+        disposableTex.push(built);
+      }
+    }
+    const targetTex = liveryCache[validId];
+    if (!targetTex) return;
+    tuneCtx.spitfireSkinMaterials.forEach((mat) => {
+      mat.map = targetTex;
+      mat.needsUpdate = true;
+    });
+  };
+
+  const setWireframeMode = (enabled: boolean) => {
+    allMeshes.forEach((m) => {
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      mats.forEach((mat) => {
+        if (mat instanceof THREE.MeshStandardMaterial) {
+          mat.wireframe = enabled;
+          mat.needsUpdate = true;
+        }
+      });
+    });
+  };
+
+  const setInspectionLift = (liftY: number) => {
+    inspectionLiftY = Math.max(0, liftY);
+  };
+
   const applyVisualState = (state: AircraftSimVisualState) => {
-    physicsRoot.position.copy(state.position);
+    physicsRoot.position.set(
+      state.position.x,
+      state.position.y + inspectionLiftY,
+      state.position.z
+    );
     physicsRoot.quaternion.copy(state.quaternion);
 
     // Subtle airframe micro-tremor from piston engine idle/run-up vibration
@@ -1510,11 +1777,12 @@ export function buildAircraftMechanicalRig(
             : state.tailOleoCompress01;
       const stroke = comp01 * spec.strutStrokeUnits * gDep;
       if (gear.retractAxis === 'z' && gear.deployedRetractAngleZ !== 0) {
-        // Folded-then-unfolded struts have vertical oleo aligned near local ±X depending on angle
-        gear.oleoGroup.position.set(0, 0, 0);
-        // Move vertically in aircraft space approximated smoothly on Y when deployed:
-        gear.oleoGroup.position.y = stroke * Math.cos(gear.deployedRetractAngleZ);
-        gear.oleoGroup.position.x = -stroke * Math.sin(gear.deployedRetractAngleZ);
+        // Inverse-rotate world +Y stroke into retractGroup local frame so compression moves cleanly straight UP
+        gear.oleoGroup.position.set(
+          stroke * Math.sin(gear.deployedRetractAngleZ),
+          stroke * Math.cos(gear.deployedRetractAngleZ),
+          0
+        );
       } else {
         gear.oleoGroup.position.set(0, stroke, 0);
       }
@@ -1610,6 +1878,60 @@ export function buildAircraftMechanicalRig(
     targetBox.max.z = center.z + _tmpSize.z * 0.38;
   };
 
+  const getGroundAudit = (): SpitfireGroundAudit => {
+    physicsRoot.updateMatrixWorld(true);
+    const measureMeshMinY = (predicate: (name: string) => boolean) => {
+      let minY = Infinity;
+      allMeshes.forEach((m) => {
+        if (!m.visible) return;
+        const ln = (m.name || '').toLowerCase().replace(/\./g, '');
+        if (predicate(ln)) {
+          _tmpBox.setFromObject(m);
+          if (Number.isFinite(_tmpBox.min.y)) minY = Math.min(minY, _tmpBox.min.y);
+        }
+      });
+      return minY === Infinity ? -999 : +minY.toFixed(4);
+    };
+    const leftWheelMinY = measureMeshMinY((n) => n === 'wheell' || n === 'roueg' || n === 'mainwheelleft');
+    const rightWheelMinY = measureMeshMinY((n) => n === 'wheelr' || n === 'roued' || n === 'mainwheelright');
+    const tailWheelMinY = measureMeshMinY((n) => n === 'tailwheel' || n === 'rouea');
+    const propTipMinY = propellers.length
+      ? +(Math.min(...propellers.map((p) => {
+          p.group.getWorldPosition(_tmpVec);
+          return _tmpVec.y - p.radius;
+        }))).toFixed(4)
+      : 0;
+    const lowestNonWheelAirframeY = measureMeshMinY(
+      (n) =>
+        !n.includes('wheel') &&
+        !n.includes('roue') &&
+        !n.includes('gear') &&
+        !n.includes('axe') &&
+        !n.includes('prop') &&
+        !n.includes('helice') &&
+        n !== ''
+    );
+    const isGroundedValid =
+      leftWheelMinY >= -0.015 &&
+      rightWheelMinY >= -0.015 &&
+      tailWheelMinY >= -0.015 &&
+      leftWheelMinY <= 0.05 &&
+      rightWheelMinY <= 0.05 &&
+      tailWheelMinY <= 0.05 &&
+      lowestNonWheelAirframeY > 0.04 &&
+      propTipMinY > 0.25;
+    return {
+      restHeightY: +restHeightY.toFixed(4),
+      restPitchDeg: +THREE.MathUtils.radToDeg(restPitchRad).toFixed(2),
+      leftWheelMinY,
+      rightWheelMinY,
+      tailWheelMinY,
+      lowestNonWheelAirframeY,
+      propTipMinY,
+      isGroundedValid,
+    };
+  };
+
   const dispose = () => {
     disposableGeo.forEach((g) => g.dispose());
     disposableMat.forEach((m) => m.dispose());
@@ -1640,6 +1962,10 @@ export function buildAircraftMechanicalRig(
       textures: disposableTex,
     },
     applyVisualState,
+    setPaintScheme,
+    setWireframeMode,
+    setInspectionLift,
+    getGroundAudit,
     getWorldWheelContacts,
     getWorldPropHubs,
     getCoreColliderBox,

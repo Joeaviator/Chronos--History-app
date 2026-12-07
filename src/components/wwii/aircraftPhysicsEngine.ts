@@ -818,7 +818,7 @@ export class AircraftPhysicsSimulation {
     });
   }
 
-  private applyRigVisuals() {
+  public applyRigVisuals() {
     this.visualPos.set(this.body.position.x, Math.max(0, this.body.position.y), this.body.position.z);
     this.visualQuat.set(
       this.body.quaternion.x,

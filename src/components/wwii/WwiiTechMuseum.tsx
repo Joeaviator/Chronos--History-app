@@ -436,6 +436,8 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                   equipment={activeItem}
                   selectedComponentId={selectedComponentId}
                   onSelectComponent={handleSelectComponent}
+                  activePaintScheme={activePaint}
+                  onSelectPaintScheme={setActivePaint}
                   focusRequestTick={focusRequestTick}
                   isDarkTheme={isDark}
                 />

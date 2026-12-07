@@ -415,6 +415,25 @@ function createRunwayMarkingsTexture(maxAniso: number) {
     ctx.fillRect(x, 38, 18, 86);
   }
 
+  // Wartime RAF Dispersal Yellow Parking Ring & Oil-Stained Hardstanding Zone around center (h*0.5)
+  ctx.save();
+  ctx.strokeStyle = 'rgba(218, 178, 62, 0.44)';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([18, 10]);
+  ctx.beginPath();
+  ctx.arc(w * 0.5, h * 0.5, 118, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  const dripGrad = ctx.createRadialGradient(w * 0.5, h * 0.49, 4, w * 0.5, h * 0.49, 34);
+  dripGrad.addColorStop(0, 'rgba(24, 22, 18, 0.34)');
+  dripGrad.addColorStop(0.6, 'rgba(32, 30, 26, 0.14)');
+  dripGrad.addColorStop(1, 'rgba(32, 30, 26, 0)');
+  ctx.fillStyle = dripGrad;
+  ctx.beginPath();
+  ctx.arc(w * 0.5, h * 0.49, 34, 0, Math.PI * 2);
+  ctx.fill();
+
   // Subtle paint weathering breaks
   ctx.globalCompositeOperation = 'destination-out';
   for (let i = 0; i < 900; i++) {
@@ -1220,8 +1239,8 @@ export function buildWartimeAirfield(maxAniso: number): AirfieldBuildResult {
         const instIdx = idx * clusterPerTree + cIdx;
         crownInst.setMatrixAt(instIdx, dummy.matrix);
 
-        // Muted documentary English countryside olive/oak greens
-        color.setHSL(0.25 + (treeRand() - 0.5) * 0.05, 0.22 + treeRand() * 0.1, 0.18 + treeRand() * 0.08);
+        // Rich deep muted documentary English countryside oak/hawthorn greens
+        color.setHSL(0.26 + (treeRand() - 0.5) * 0.05, 0.26 + treeRand() * 0.1, 0.08 + treeRand() * 0.045);
         crownInst.setColorAt(instIdx, color);
       });
     });
