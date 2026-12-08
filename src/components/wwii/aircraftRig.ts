@@ -18,6 +18,24 @@ import {
   createMustangWheelMaterial,
   liveryIdToIndex,
 } from './p51Detail';
+import {
+  Bf109LiveryUniform,
+  bf109LiveryIdToIndex,
+  createBf109AirframeSkinMaterial,
+  createBf109SurfaceMaps,
+} from './bf109Detail';
+import {
+  A6mZeroLiveryUniform,
+  a6mZeroLiveryIdToIndex,
+  createA6mZeroAirframeSkinMaterial,
+  createA6mZeroSurfaceMaps,
+} from './a6mZeroDetail';
+import {
+  LancasterLiveryUniform,
+  lancasterLiveryIdToIndex,
+  createLancasterAirframeSkinMaterial,
+  createLancasterSurfaceMaps,
+} from './lancasterDetail';
 
 export interface AircraftPhysicalSpec {
   massKg: number;
@@ -426,6 +444,15 @@ interface TuneContext {
   mustangLiveryUniform?: MustangLiveryUniform;
   mustangCadTex?: THREE.Texture | null;
   mustangWheelMat?: THREE.MeshStandardMaterial;
+  bf109SurfaceMaps?: { bumpMap: THREE.Texture; roughnessMap: THREE.Texture };
+  bf109LiveryUniform?: Bf109LiveryUniform;
+  bf109SkinMaterials: THREE.MeshStandardMaterial[];
+  a6mZeroSurfaceMaps?: { bumpMap: THREE.Texture; roughnessMap: THREE.Texture };
+  a6mZeroLiveryUniform?: A6mZeroLiveryUniform;
+  a6mZeroSkinMaterials: THREE.MeshStandardMaterial[];
+  lancasterSurfaceMaps?: { bumpMap: THREE.Texture; roughnessMap: THREE.Texture };
+  lancasterLiveryUniform?: LancasterLiveryUniform;
+  lancasterSkinMaterials: THREE.MeshStandardMaterial[];
 }
 
 function tuneMeshMaterial(mesh: THREE.Mesh, ctx: TuneContext) {
@@ -673,6 +700,57 @@ function tuneMeshMaterial(mesh: THREE.Mesh, ctx: TuneContext) {
           cloned.roughnessMap = ctx.spitfireSurfaceMaps.roughnessMap;
           ctx.spitfireSkinMaterials.push(cloned);
         }
+      } else if (aircraftId === 'bf109') {
+        const isBfSkin = /fuselage|wing|stabilizer|rudder|elevator|cowl|beule|fairing/.test(canonName);
+        if (isBfSkin && ctx.bf109SurfaceMaps && ctx.bf109LiveryUniform) {
+          const bfSkin = createBf109AirframeSkinMaterial(
+            orig,
+            ctx.bf109SurfaceMaps,
+            ctx.bf109LiveryUniform,
+            isSoftwareGl
+          );
+          ctx.bf109SkinMaterials.push(bfSkin);
+          disposableMats.push(bfSkin);
+          cloned.dispose();
+          return bfSkin;
+        }
+        cloned.roughness = 0.55;
+        cloned.metalness = 0.15;
+        cloned.envMapIntensity = 0.7;
+      } else if (aircraftId === 'a6m-zero') {
+        const isZeroSkin = /fuselage|wing|stabilizer|rudder|elevator|cowl|enginecowl|spinner|fairing/.test(canonName);
+        if (isZeroSkin && ctx.a6mZeroSurfaceMaps && ctx.a6mZeroLiveryUniform) {
+          const zeroSkin = createA6mZeroAirframeSkinMaterial(
+            orig,
+            ctx.a6mZeroSurfaceMaps,
+            ctx.a6mZeroLiveryUniform,
+            isSoftwareGl
+          );
+          ctx.a6mZeroSkinMaterials.push(zeroSkin);
+          disposableMats.push(zeroSkin);
+          cloned.dispose();
+          return zeroSkin;
+        }
+        cloned.roughness = 0.55;
+        cloned.metalness = 0.15;
+        cloned.envMapIntensity = 0.7;
+      } else if (aircraftId === 'avro-lancaster') {
+        const isLancSkin = /fuselage|wing|aile|stabilizer|derive|rudder|elevator|moteur|nacelle|soute|fairing/.test(canonName);
+        if (isLancSkin && ctx.lancasterSurfaceMaps && ctx.lancasterLiveryUniform) {
+          const lancSkin = createLancasterAirframeSkinMaterial(
+            orig,
+            ctx.lancasterSurfaceMaps,
+            ctx.lancasterLiveryUniform,
+            isSoftwareGl
+          );
+          ctx.lancasterSkinMaterials.push(lancSkin);
+          disposableMats.push(lancSkin);
+          cloned.dispose();
+          return lancSkin;
+        }
+        cloned.roughness = 0.6;
+        cloned.metalness = 0.12;
+        cloned.envMapIntensity = 0.65;
       } else {
         cloned.roughness = Math.max(cloned.roughness, 0.56);
         cloned.metalness = Math.min(cloned.metalness, 0.28);
@@ -778,6 +856,27 @@ export function buildAircraftMechanicalRig(
     });
   }
 
+  const bf109SurfaceMaps = id === 'bf109' ? createBf109SurfaceMaps() : undefined;
+  if (bf109SurfaceMaps) {
+    disposableTex.push(bf109SurfaceMaps.bumpMap, bf109SurfaceMaps.roughnessMap);
+  }
+  const bf109LiveryUniform: Bf109LiveryUniform | undefined =
+    id === 'bf109' ? { value: 0 } : undefined;
+
+  const a6mZeroSurfaceMaps = id === 'a6m-zero' ? createA6mZeroSurfaceMaps() : undefined;
+  if (a6mZeroSurfaceMaps) {
+    disposableTex.push(a6mZeroSurfaceMaps.bumpMap, a6mZeroSurfaceMaps.roughnessMap);
+  }
+  const a6mZeroLiveryUniform: A6mZeroLiveryUniform | undefined =
+    id === 'a6m-zero' ? { value: 0 } : undefined;
+
+  const lancasterSurfaceMaps = id === 'avro-lancaster' ? createLancasterSurfaceMaps() : undefined;
+  if (lancasterSurfaceMaps) {
+    disposableTex.push(lancasterSurfaceMaps.bumpMap, lancasterSurfaceMaps.roughnessMap);
+  }
+  const lancasterLiveryUniform: LancasterLiveryUniform | undefined =
+    id === 'avro-lancaster' ? { value: 0 } : undefined;
+
   const tuneCtx: TuneContext = {
     aircraftId: id,
     isSoftwareGl,
@@ -789,6 +888,15 @@ export function buildAircraftMechanicalRig(
     mustangLiveryUniform,
     mustangCadTex,
     mustangWheelMat,
+    bf109SurfaceMaps,
+    bf109LiveryUniform,
+    bf109SkinMaterials: [],
+    a6mZeroSurfaceMaps,
+    a6mZeroLiveryUniform,
+    a6mZeroSkinMaterials: [],
+    lancasterSurfaceMaps,
+    lancasterLiveryUniform,
+    lancasterSkinMaterials: [],
   };
 
   const allMeshes: THREE.Mesh[] = [];
@@ -1839,6 +1947,18 @@ export function buildAircraftMechanicalRig(
     if (id === 'p51-mustang' && mustangLiveryUniform) {
       mustangLiveryUniform.value = liveryIdToIndex(schemeId);
       updateMustangSpinnerLivery?.(schemeId);
+      return;
+    }
+    if (id === 'bf109' && bf109LiveryUniform) {
+      bf109LiveryUniform.value = bf109LiveryIdToIndex(schemeId);
+      return;
+    }
+    if (id === 'a6m-zero' && a6mZeroLiveryUniform) {
+      a6mZeroLiveryUniform.value = a6mZeroLiveryIdToIndex(schemeId);
+      return;
+    }
+    if (id === 'avro-lancaster' && lancasterLiveryUniform) {
+      lancasterLiveryUniform.value = lancasterLiveryIdToIndex(schemeId);
       return;
     }
     if (id !== 'spitfire' || !origSpitfireSkinTex || tuneCtx.spitfireSkinMaterials.length === 0) return;
