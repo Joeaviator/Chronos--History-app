@@ -36,6 +36,35 @@ import {
   createLancasterAirframeSkinMaterial,
   createLancasterSurfaceMaps,
 } from './lancasterDetail';
+import {
+  Ju87LiveryUniform,
+  buildJu87InteriorAndDetails,
+  createJu87AirframeSkinMaterial,
+  createJu87PropBladeMaterial,
+  createJu87SpinnerMaterial,
+  createJu87SurfaceMaps,
+  ju87LiveryIdToIndex,
+} from './ju87Detail';
+import {
+  Fw190LiveryUniform,
+  buildFw190EngineAndCockpitDetails,
+  createFw190AirframeSkinMaterial,
+  createFw190PropBladeMaterial,
+  createFw190SpinnerMaterial,
+  createFw190SurfaceMaps,
+  fw190LiveryIdToIndex,
+} from './fw190Detail';
+import {
+  HurricaneLiveryUniform,
+  buildHurricaneMerlinAndCockpitDetails,
+  createHurricaneAirframeSkinMaterial,
+  createHurricaneCodeDecalAtlas,
+  createHurricaneInstrumentPanelTex,
+  createHurricanePropBladeMaterial,
+  createHurricaneSpinnerMaterial,
+  createHurricaneSurfaceMaps,
+  hurricaneLiveryIdToIndex,
+} from './hurricaneDetail';
 
 export interface AircraftPhysicalSpec {
   massKg: number;
@@ -259,7 +288,7 @@ const AIRCRAFT_PHYSICAL_SPECS: Record<string, AircraftPhysicalSpec> = {
     canopyLabel: 'Canopy',
     engineStartOrder: [0],
     wingspanUnits: 10.0,
-    propRadiusUnits: 1.35,
+    propRadiusUnits: 1.58,
     strutStrokeUnits: 0.15,
     wingAreaFactor: 1.0,
   },
@@ -453,6 +482,14 @@ interface TuneContext {
   lancasterSurfaceMaps?: { bumpMap: THREE.Texture; roughnessMap: THREE.Texture };
   lancasterLiveryUniform?: LancasterLiveryUniform;
   lancasterSkinMaterials: THREE.MeshStandardMaterial[];
+  ju87SurfaceMaps?: { bumpMap: THREE.Texture; roughnessMap: THREE.Texture };
+  ju87LiveryUniform?: Ju87LiveryUniform;
+  fw190SurfaceMaps?: { bumpMap: THREE.Texture; roughnessMap: THREE.Texture };
+  fw190LiveryUniform?: Fw190LiveryUniform;
+  hurricaneSurfaceMaps?: { bumpMap: THREE.Texture; roughnessMap: THREE.Texture };
+  hurricaneCodeAtlas?: THREE.Texture;
+  hurricaneInstrumentTex?: THREE.Texture;
+  hurricaneLiveryUniform?: HurricaneLiveryUniform;
 }
 
 function tuneMeshMaterial(mesh: THREE.Mesh, ctx: TuneContext) {
@@ -461,14 +498,25 @@ function tuneMeshMaterial(mesh: THREE.Mesh, ctx: TuneContext) {
   const canonName = lowerName.replace(/\./g, '');
   const isSpitfire = aircraftId === 'spitfire';
   const isMustang = aircraftId === 'p51-mustang';
+  const isJu87 = aircraftId === 'ju87-stuka';
+  const isFw190 = aircraftId === 'fw190';
+  const isHurricane = aircraftId === 'hurricane';
   const isExplicitFrame =
     canonName === 'canopyframe' ||
     canonName === 'fightercanopy' ||
     canonName === 'frontcanopyseal' ||
     canonName === 'windshieldframe' ||
+    (isJu87 && canonName === 'verriere') ||
+    (isFw190 && canonName === 'canopy') ||
+    (isHurricane && /canopy-main-frame|canopy-frame-f|canopy-frame-armour|canopy-handle/.test(canonName)) ||
     /frame|tour|seal|handle|armour|release/.test(canonName);
   const isGlass =
-    !isExplicitFrame && /vitre|verriere|glass|canopyglass|rain|amorglass/.test(canonName);
+    !isExplicitFrame &&
+    (/vitre|verriere|glass|canopyglass|rain|amorglass/.test(canonName) ||
+      (isHurricane &&
+        /^(canopy-main|canopy-front|front-panel-o|front-panel-i|glass-port|glass-stbd|port-nav-lt-cover|stbd-nav-lt-cover|tail-lt-cover)$/.test(
+          canonName
+        )));
   const isWheelHub = isSpitfire && (canonName === 'wheel1l' || canonName === 'wheel1r');
   const isTire =
     (!isWheelHub &&
@@ -496,12 +544,12 @@ function tuneMeshMaterial(mesh: THREE.Mesh, ctx: TuneContext) {
       const phys = new THREE.MeshPhysicalMaterial({
         color: isAmorGlass
           ? new THREE.Color('#9bc8be')
-          : isSpitfire || isMustang
+          : isSpitfire || isMustang || isJu87 || isFw190 || isHurricane
             ? new THREE.Color('#d2e4ee')
             : std.color
               ? std.color.clone()
               : new THREE.Color('#c8dce8'),
-        map: isSpitfire || isMustang ? null : std.map || null,
+        map: isSpitfire || isMustang || isJu87 || isFw190 || isHurricane ? null : std.map || null,
         roughness: isSoftwareGl ? 0.1 : 0.055,
         metalness: 0.06,
         clearcoat: isSoftwareGl ? 0.45 : 0.95,
@@ -510,7 +558,7 @@ function tuneMeshMaterial(mesh: THREE.Mesh, ctx: TuneContext) {
         transparent: true,
         opacity: isAmorGlass
           ? 0.44
-          : isSpitfire || isMustang
+          : isSpitfire || isMustang || isJu87 || isFw190 || isHurricane
             ? 0.34
             : THREE.MathUtils.clamp(origOpacity < 0.9 ? origOpacity : 0.42, 0.28, 0.55),
         depthWrite: false,
@@ -751,6 +799,349 @@ function tuneMeshMaterial(mesh: THREE.Mesh, ctx: TuneContext) {
         cloned.roughness = 0.6;
         cloned.metalness = 0.12;
         cloned.envMapIntensity = 0.65;
+      } else if (aircraftId === 'ju87-stuka') {
+        if (canonName === 'bol' && ctx.ju87SurfaceMaps && ctx.ju87LiveryUniform) {
+          const spinMat = createJu87SpinnerMaterial(ctx.ju87SurfaceMaps, ctx.ju87LiveryUniform);
+          disposableMats.push(spinMat);
+          cloned.dispose();
+          return spinMat;
+        }
+        if (canonName === 'helice') {
+          const propMat = createJu87PropBladeMaterial();
+          disposableMats.push(propMat);
+          cloned.dispose();
+          return propMat;
+        }
+        if (canonName === 'echappes') {
+          const exMat = new THREE.MeshStandardMaterial({
+            color: '#34251e',
+            roughness: 0.42,
+            metalness: 0.78,
+            envMapIntensity: 0.96,
+          });
+          exMat.userData.baseOpacity = 1;
+          disposableMats.push(exMat);
+          cloned.dispose();
+          return exMat;
+        }
+        if (canonName === 'guns') {
+          const gunMat = new THREE.MeshStandardMaterial({
+            color: '#23272c',
+            roughness: 0.34,
+            metalness: 0.84,
+            envMapIntensity: 0.92,
+          });
+          gunMat.userData.baseOpacity = 1;
+          disposableMats.push(gunMat);
+          cloned.dispose();
+          return gunMat;
+        }
+        if (canonName === 'trous' || canonName === 'troucacheg' || canonName === 'troucached') {
+          const cavityMat = new THREE.MeshStandardMaterial({
+            color: '#131619',
+            roughness: 0.88,
+            metalness: 0.14,
+            envMapIntensity: 0.2,
+            side: THREE.DoubleSide,
+          });
+          cavityMat.userData.baseOpacity = 1;
+          disposableMats.push(cavityMat);
+          cloned.dispose();
+          return cavityMat;
+        }
+        if (canonName === 'accroche') {
+          const rackMat = new THREE.MeshStandardMaterial({
+            color: '#2c3136',
+            roughness: 0.48,
+            metalness: 0.68,
+            envMapIntensity: 0.82,
+          });
+          rackMat.userData.baseOpacity = 1;
+          disposableMats.push(rackMat);
+          cloned.dispose();
+          return rackMat;
+        }
+        if (canonName === 'bolsirene' || canonName === 'helicesirene' || canonName === 'piedsirene') {
+          const sirenMat = new THREE.MeshStandardMaterial({
+            color: canonName === 'helicesirene' ? '#252a2f' : '#6c757d',
+            roughness: 0.36,
+            metalness: 0.72,
+            envMapIntensity: 0.96,
+            side: THREE.DoubleSide,
+          });
+          sirenMat.userData.baseOpacity = 1;
+          disposableMats.push(sirenMat);
+          cloned.dispose();
+          return sirenMat;
+        }
+        if (canonName === 'antenne') {
+          const antMat = new THREE.MeshStandardMaterial({
+            color: '#2b322b',
+            roughness: 0.52,
+            metalness: 0.35,
+            envMapIntensity: 0.72,
+          });
+          antMat.userData.baseOpacity = 1;
+          disposableMats.push(antMat);
+          cloned.dispose();
+          return antMat;
+        }
+        if (canonName === 'axea') {
+          const tailStrutMat = new THREE.MeshStandardMaterial({
+            color: '#4e544b',
+            roughness: 0.44,
+            metalness: 0.56,
+            envMapIntensity: 0.84,
+          });
+          tailStrutMat.userData.baseOpacity = 1;
+          disposableMats.push(tailStrutMat);
+          cloned.dispose();
+          return tailStrutMat;
+        }
+        if (!isTire && ctx.ju87SurfaceMaps && ctx.ju87LiveryUniform) {
+          const doubleSided =
+            /frein|pattefreins|verriere|cache|volet|rebords|sousair|barres|ajouts/.test(canonName);
+          const skinMat = createJu87AirframeSkinMaterial(
+            orig,
+            ctx.ju87SurfaceMaps,
+            ctx.ju87LiveryUniform,
+            isSoftwareGl,
+            doubleSided
+          );
+          disposableMats.push(skinMat);
+          cloned.dispose();
+          return skinMat;
+        }
+        cloned.roughness = Math.max(cloned.roughness, 0.58);
+        cloned.metalness = Math.min(cloned.metalness, 0.25);
+        cloned.envMapIntensity = 0.65;
+      } else if (isFw190) {
+        if (canonName === 'prophub' && ctx.fw190SurfaceMaps && ctx.fw190LiveryUniform) {
+          const spinMat = createFw190SpinnerMaterial(ctx.fw190SurfaceMaps, ctx.fw190LiveryUniform);
+          disposableMats.push(spinMat);
+          cloned.dispose();
+          return spinMat;
+        }
+        if (canonName === 'prop') {
+          const propMat = createFw190PropBladeMaterial();
+          disposableMats.push(propMat);
+          cloned.dispose();
+          return propMat;
+        }
+        if (canonName === 'radiator') {
+          const fanMat = new THREE.MeshStandardMaterial({
+            color: '#6b727a', // Machined steel 12-blade BMW 801 cooling fan
+            roughness: 0.30,
+            metalness: 0.84,
+            envMapIntensity: 1.08,
+            side: THREE.DoubleSide,
+          });
+          fanMat.userData.baseOpacity = 1;
+          disposableMats.push(fanMat);
+          cloned.dispose();
+          return fanMat;
+        }
+        if (canonName === 'enginefront') {
+          const firewallMat = new THREE.MeshStandardMaterial({
+            color: '#16191c',
+            roughness: 0.86,
+            metalness: 0.28,
+            envMapIntensity: 0.25,
+          });
+          firewallMat.userData.baseOpacity = 1;
+          disposableMats.push(firewallMat);
+          cloned.dispose();
+          return firewallMat;
+        }
+        if (canonName === 'fuselage010') {
+          const exMat = new THREE.MeshStandardMaterial({
+            color: '#36261e', // Heat-blued BMW 801 radial ejector exhausts
+            roughness: 0.42,
+            metalness: 0.78,
+            envMapIntensity: 0.96,
+          });
+          exMat.userData.baseOpacity = 1;
+          disposableMats.push(exMat);
+          cloned.dispose();
+          return exMat;
+        }
+        if (canonName === 'gearl' || canonName === 'gearr' || canonName === 'tailgear1' || canonName === 'tailgear2') {
+          const strutMat = new THREE.MeshStandardMaterial({
+            color: '#52584e', // RLM 02 Grau oleo housing
+            roughness: 0.38,
+            metalness: 0.58,
+            envMapIntensity: 0.88,
+          });
+          strutMat.userData.baseOpacity = 1;
+          disposableMats.push(strutMat);
+          cloned.dispose();
+          return strutMat;
+        }
+        if (/interiour|circle|seat|stick/.test(canonName)) {
+          cloned.roughness = 0.68;
+          cloned.metalness = 0.16;
+          cloned.envMapIntensity = 0.52;
+          if (!cloned.map && (canonName === 'circle004_1' || canonName === 'circle008_0' || canonName === 'circle010_0')) {
+            cloned.color.set('#262a2f'); // RLM 66 Schwarzgrau Luftwaffe cockpit panel
+          }
+        } else if (!isTire && ctx.fw190SurfaceMaps && ctx.fw190LiveryUniform) {
+          const doubleSided = /canopy|wheeldoor|flap|aileron|rudder|elevator/.test(canonName);
+          const fwSkin = createFw190AirframeSkinMaterial(
+            orig,
+            ctx.fw190SurfaceMaps,
+            ctx.fw190LiveryUniform,
+            isSoftwareGl,
+            doubleSided
+          );
+          disposableMats.push(fwSkin);
+          cloned.dispose();
+          return fwSkin;
+        } else {
+          cloned.roughness = Math.max(cloned.roughness, 0.62);
+          cloned.metalness = Math.min(cloned.metalness, 0.2);
+          cloned.envMapIntensity = 0.55;
+        }
+      } else if (isHurricane) {
+        if (canonName === 'spinner-cap' && ctx.hurricaneSurfaceMaps && ctx.hurricaneLiveryUniform) {
+          const spinMat = createHurricaneSpinnerMaterial(
+            ctx.hurricaneSurfaceMaps,
+            ctx.hurricaneLiveryUniform
+          );
+          disposableMats.push(spinMat);
+          cloned.dispose();
+          return spinMat;
+        }
+        if (/^propeller[123]$/.test(canonName)) {
+          const propMat = createHurricanePropBladeMaterial();
+          disposableMats.push(propMat);
+          cloned.dispose();
+          return propMat;
+        }
+        if (canonName === 'pipe' || (canonName === 'box' && mesh.geometry.boundingBox && mesh.geometry.boundingBox.min.z > 2.2)) {
+          const exMat = new THREE.MeshStandardMaterial({
+            color: '#3b2a21', // Heat-blued Rolls-Royce Merlin III ejector exhausts
+            roughness: 0.42,
+            metalness: 0.78,
+            envMapIntensity: 0.98,
+          });
+          exMat.userData.baseOpacity = 1;
+          disposableMats.push(exMat);
+          cloned.dispose();
+          return exMat;
+        }
+        if (/^(cockpit-panel|panel-left|panel-right|panel-blind|panel-box|panel-frame)$/.test(canonName)) {
+          const panelMat = new THREE.MeshStandardMaterial({
+            color: '#ffffff',
+            map: canonName === 'cockpit-panel' || canonName === 'panel-left' || canonName === 'panel-right' || canonName === 'panel-blind'
+              ? (ctx.hurricaneInstrumentTex ?? null)
+              : null,
+            roughness: 0.54,
+            metalness: 0.16,
+            envMapIntensity: 0.6,
+          });
+          if (!panelMat.map) panelMat.color.set('#1f2328');
+          panelMat.userData.baseOpacity = 1;
+          disposableMats.push(panelMat);
+          cloned.dispose();
+          return panelMat;
+        }
+        if (canonName === 'light-landing-port' || canonName === 'light-landing-stbd') {
+          const lampMat = new THREE.MeshStandardMaterial({
+            color: '#f1f5f9',
+            roughness: 0.14,
+            metalness: 0.88,
+            emissive: '#fef3c7',
+            emissiveIntensity: 0.18,
+            envMapIntensity: 1.2,
+          });
+          lampMat.userData.baseOpacity = 1;
+          disposableMats.push(lampMat);
+          cloned.dispose();
+          return lampMat;
+        }
+        if (/^(leg-lower-l|leg-lower-r|strut)$/.test(canonName)) {
+          const oleoMat = new THREE.MeshStandardMaterial({
+            color: '#b4bec8',
+            roughness: 0.20,
+            metalness: 0.90,
+            envMapIntensity: 1.2,
+          });
+          oleoMat.userData.baseOpacity = 1;
+          disposableMats.push(oleoMat);
+          cloned.dispose();
+          return oleoMat;
+        }
+        if (
+          /^(leg-upper|radius-arm|wheel-well|door-is|door-edge|hub|arm|axle|shaft|cockpit-side-inner|cockpit-rear-upper|cockpit-rear-lower|cockpit-front|escape-hatch-inner|member-f-c-u|cylinder)$/.test(
+            canonName
+          ) ||
+          (canonName === 'frame' && Math.abs(mesh.geometry.boundingBox?.min.x ?? 0) > 0.8)
+        ) {
+          const wellMat = new THREE.MeshStandardMaterial({
+            color: '#5b6955', // RAF Interior Grey-Green / aluminum-doped structural truss & wheel wells
+            roughness: 0.48,
+            metalness: 0.46,
+            envMapIntensity: 0.82,
+          });
+          wellMat.userData.baseOpacity = 1;
+          disposableMats.push(wellMat);
+          cloned.dispose();
+          return wellMat;
+        }
+        if (canonName === 'seat') {
+          const seatMat = new THREE.MeshStandardMaterial({
+            color: '#4b382a',
+            roughness: 0.76,
+            metalness: 0.08,
+            envMapIntensity: 0.45,
+          });
+          seatMat.userData.baseOpacity = 1;
+          disposableMats.push(seatMat);
+          cloned.dispose();
+          return seatMat;
+        }
+        if (canonName === 'barrel') {
+          const gunMat = new THREE.MeshStandardMaterial({
+            color: '#1e2328',
+            roughness: 0.34,
+            metalness: 0.84,
+            envMapIntensity: 0.94,
+          });
+          gunMat.userData.baseOpacity = 1;
+          disposableMats.push(gunMat);
+          cloned.dispose();
+          return gunMat;
+        }
+        if (canonName === 'antenna-vhf' || canonName === 'mast') {
+          const antMat = new THREE.MeshStandardMaterial({
+            color: '#2f352e',
+            roughness: 0.56,
+            metalness: 0.32,
+            envMapIntensity: 0.72,
+          });
+          antMat.userData.baseOpacity = 1;
+          disposableMats.push(antMat);
+          cloned.dispose();
+          return antMat;
+        }
+        if (!isTire && ctx.hurricaneSurfaceMaps && ctx.hurricaneCodeAtlas && ctx.hurricaneLiveryUniform) {
+          const doubleSided =
+            /canopy|door|flap|aileron|rudder|duct|fairing/.test(canonName);
+          const hurrSkin = createHurricaneAirframeSkinMaterial(
+            orig,
+            ctx.hurricaneSurfaceMaps,
+            ctx.hurricaneCodeAtlas,
+            ctx.hurricaneLiveryUniform,
+            isSoftwareGl,
+            doubleSided
+          );
+          disposableMats.push(hurrSkin);
+          cloned.dispose();
+          return hurrSkin;
+        }
+        cloned.roughness = Math.max(cloned.roughness, 0.56);
+        cloned.metalness = Math.min(cloned.metalness, 0.25);
+        cloned.envMapIntensity = 0.65;
       } else {
         cloned.roughness = Math.max(cloned.roughness, 0.56);
         cloned.metalness = Math.min(cloned.metalness, 0.28);
@@ -877,6 +1268,32 @@ export function buildAircraftMechanicalRig(
   const lancasterLiveryUniform: LancasterLiveryUniform | undefined =
     id === 'avro-lancaster' ? { value: 0 } : undefined;
 
+  const ju87SurfaceMaps = id === 'ju87-stuka' ? createJu87SurfaceMaps() : undefined;
+  if (ju87SurfaceMaps) {
+    disposableTex.push(ju87SurfaceMaps.bumpMap, ju87SurfaceMaps.roughnessMap);
+  }
+  const ju87LiveryUniform: Ju87LiveryUniform | undefined =
+    id === 'ju87-stuka' ? { value: 0 } : undefined;
+
+  const fw190SurfaceMaps = id === 'fw190' ? createFw190SurfaceMaps() : undefined;
+  if (fw190SurfaceMaps) {
+    disposableTex.push(fw190SurfaceMaps.bumpMap, fw190SurfaceMaps.roughnessMap);
+  }
+  const fw190LiveryUniform: Fw190LiveryUniform | undefined =
+    id === 'fw190' ? { value: 0 } : undefined;
+
+  const hurricaneSurfaceMaps = id === 'hurricane' ? createHurricaneSurfaceMaps() : undefined;
+  const hurricaneCodeAtlas = id === 'hurricane' ? createHurricaneCodeDecalAtlas() : undefined;
+  const hurricaneInstrumentTex = id === 'hurricane' ? createHurricaneInstrumentPanelTex() : undefined;
+  if (hurricaneSurfaceMaps) {
+    disposableTex.push(hurricaneSurfaceMaps.bumpMap, hurricaneSurfaceMaps.roughnessMap);
+  }
+  if (hurricaneCodeAtlas) disposableTex.push(hurricaneCodeAtlas);
+  if (hurricaneInstrumentTex) disposableTex.push(hurricaneInstrumentTex);
+  const hurricaneLiveryUniform: HurricaneLiveryUniform | undefined =
+    id === 'hurricane' ? { value: 0 } : undefined;
+  let hurricaneVokesFilterGroup: THREE.Group | undefined;
+
   const tuneCtx: TuneContext = {
     aircraftId: id,
     isSoftwareGl,
@@ -897,6 +1314,14 @@ export function buildAircraftMechanicalRig(
     lancasterSurfaceMaps,
     lancasterLiveryUniform,
     lancasterSkinMaterials: [],
+    ju87SurfaceMaps,
+    ju87LiveryUniform,
+    fw190SurfaceMaps,
+    fw190LiveryUniform,
+    hurricaneSurfaceMaps,
+    hurricaneCodeAtlas,
+    hurricaneInstrumentTex,
+    hurricaneLiveryUniform,
   };
 
   const allMeshes: THREE.Mesh[] = [];
@@ -909,6 +1334,35 @@ export function buildAircraftMechanicalRig(
       if (id === 'spitfire' && SPITFIRE_HIDDEN_NODE_NAMES.has(lowerName)) {
         obj.visible = false;
         return;
+      }
+      // Hide Ju 87G-only underwing 37mm BK 3.7 cannon pods so the Ju 87B-2 dive-bomber silhouette is authentic
+      if (id === 'ju87-stuka' && lowerName === 'guns2') {
+        obj.visible = false;
+        return;
+      }
+      // Hide duplicate stationary FlightGear wheel meshes on Fw 190 so wheel.L/R roll cleanly with zero Z-fighting
+      if (id === 'fw190' && (lowerName === 'stopwheell' || lowerName === 'stopwheelr')) {
+        obj.visible = false;
+        return;
+      }
+      // Hide Hurricane rain-overlay glass duplicates, flat soot/oil decal quads, and parked pilot mannequin
+      if (id === 'hurricane') {
+        obj.geometry.computeBoundingBox();
+        const bb = obj.geometry.boundingBox;
+        const cx = bb ? (bb.min.x + bb.max.x) * 0.5 : 0;
+        const cy = bb ? (bb.min.y + bb.max.y) * 0.5 : 0;
+        if (
+          /^(exhaust-dirt|bottom-oil-streak|front-panel-o-rain|canopy-front-rain-p|canopy-front-rain-s|canopy-main-rain)$/.test(
+            lowerName
+          ) ||
+          /^(pilot-|boot-|okygen-tube|headset-|mask$|helmet$|face$|collar$|strap$|lens$)/.test(
+            lowerName
+          ) ||
+          (lowerName === 'frame' && Math.abs(cx) < 0.15 && cy > 0.65)
+        ) {
+          obj.visible = false;
+          return;
+        }
       }
       tuneMeshMaterial(obj, tuneCtx);
       allMeshes.push(obj);
@@ -1095,15 +1549,32 @@ export function buildAircraftMechanicalRig(
       const radius = spec.propRadiusUnits;
       propellers.push(createPropRigFromEntries(spinner.center.clone(), parts, radius, 1));
     }
+    const { detailGroup, vokesFilterGroup } = buildHurricaneMerlinAndCockpitDetails(
+      trackGeo,
+      trackMat
+    );
+    hurricaneVokesFilterGroup = vokesFilterGroup;
+    modelRoot.add(detailGroup);
+    detailGroup.traverse((ch) => {
+      if (ch instanceof THREE.Mesh) allMeshes.push(ch);
+    });
   } else if (id === 'fw190') {
     const hub = entries.find((e) => e.lowerName === 'prophub');
     const blades = entries.find((e) => e.lowerName === 'prop');
+    const fan = entries.find((e) => e.lowerName === 'radiator');
     if (hub) {
-      const radius = blades ? Math.max(blades.size.x, blades.size.y) * 0.5 : spec.propRadiusUnits;
+      const propParts = [hub];
+      if (blades) propParts.push(blades);
+      if (fan) propParts.push(fan);
       propellers.push(
-        createPropRigFromEntries(hub.center.clone(), blades ? [hub, blades] : [hub], radius, -1)
+        createPropRigFromEntries(hub.center.clone(), propParts, spec.propRadiusUnits, -1)
       );
     }
+    const fwDetails = buildFw190EngineAndCockpitDetails(trackGeo, trackMat);
+    modelRoot.add(fwDetails);
+    fwDetails.traverse((ch) => {
+      if (ch instanceof THREE.Mesh) allMeshes.push(ch);
+    });
   } else if (id === 'ju87-stuka') {
     const hub = entries.find((e) => e.lowerName === 'bol');
     const blades = entries.find((e) => e.lowerName === 'helice');
@@ -1115,7 +1586,9 @@ export function buildAircraftMechanicalRig(
     }
     const sirenHub = entries.find((e) => e.lowerName === 'bolsirene');
     const sirenBlades = entries.find((e) => e.lowerName === 'helicesirene');
+    const sirenMount = entries.find((e) => e.lowerName === 'piedsirene');
     if (sirenHub) {
+      // Port (+X) Jericho Trumpet
       sirenProps.push(
         createPropRigFromEntries(
           sirenHub.center.clone(),
@@ -1126,7 +1599,42 @@ export function buildAircraftMechanicalRig(
           true
         )
       );
+      // Mirror paired Starboard (-X) Jericho Trumpet characteristic of early Ju 87B-2s
+      const mirrorCenter = new THREE.Vector3(-sirenHub.center.x, sirenHub.center.y, sirenHub.center.z);
+      const starSirenGroup = new THREE.Group();
+      const cloneMirroredPart = (src: THREE.Mesh, pivotCenter: THREE.Vector3) => {
+        const c = new THREE.Mesh(src.geometry, src.material);
+        c.castShadow = true;
+        c.receiveShadow = true;
+        c.scale.x = -1;
+        c.position.set(-pivotCenter.x, -pivotCenter.y, -pivotCenter.z);
+        return c;
+      };
+      starSirenGroup.add(cloneMirroredPart(sirenHub.mesh, mirrorCenter));
+      if (sirenBlades) starSirenGroup.add(cloneMirroredPart(sirenBlades.mesh, mirrorCenter));
+      if (sirenMount) {
+        const starMount = new THREE.Mesh(sirenMount.mesh.geometry, sirenMount.mesh.material);
+        starMount.scale.x = -1;
+        starMount.castShadow = true;
+        starMount.receiveShadow = true;
+        modelRoot.add(starMount);
+        allMeshes.push(starMount);
+      }
+      starSirenGroup.traverse((ch) => {
+        if (ch instanceof THREE.Mesh) allMeshes.push(ch);
+      });
+      sirenProps.push(
+        createPropRigFromEntries(mirrorCenter, [], 0.11, -1, starSirenGroup, true)
+      );
     }
+    const ju87Interior = buildJu87InteriorAndDetails(trackGeo, trackMat, (t) => {
+      disposableTex.push(t);
+      return t;
+    });
+    modelRoot.add(ju87Interior);
+    ju87Interior.traverse((ch) => {
+      if (ch instanceof THREE.Mesh) allMeshes.push(ch);
+    });
   } else if (id === 'a6m-zero') {
     const spinner = entries.find((e) => e.lowerName === 'spinner');
     const blades = entries.find((e) => e.lowerName === 'propeller');
@@ -1284,15 +1792,15 @@ export function buildAircraftMechanicalRig(
       entries: leftDoors,
       pivot: new THREE.Vector3(1.05, -0.45, 1.6),
       axis: 'z',
-      openAngle: 0,
-      closedAngle: -1.38,
+      openAngle: 1.32,
+      closedAngle: 0,
     });
     registerGearSide('right', new THREE.Vector3(-1.05, -0.36, 1.84), 'z', 1.44, 0, rightUpper, rightLower, mainRightWheel, 'x', 1, {
       entries: rightDoors,
       pivot: new THREE.Vector3(-1.05, -0.45, 1.6),
       axis: 'z',
-      openAngle: 0,
-      closedAngle: 1.38,
+      openAngle: -1.32,
+      closedAngle: 0,
     });
     const tailWheel = entries.filter((e) => (e.lowerName === 'tyre' || e.lowerName === 'hub') && e.center.z < -2.0);
     const tailLower = entries.filter((e) => (e.lowerName === 'arm' || e.lowerName === 'strut') && e.center.z < -2.0);
@@ -1477,8 +1985,9 @@ export function buildAircraftMechanicalRig(
     for (const side of ['left', 'right'] as const) {
       const s = side === 'left' ? 'l' : 'r';
       const struts = entries.filter((e) => e.lowerName === `gear${s}`);
-      const wheels = entries.filter((e) => e.lowerName === `wheel${s}` || e.lowerName === `stopwheel${s}`);
-      const doors = entries.filter((e) => e.lowerName.startsWith('wheeldoor1') && e.lowerName.endsWith(s));
+      const wheels = entries.filter((e) => e.lowerName === `wheel${s}`);
+      const doors = entries.filter((e) => e.lowerName.includes(`wheeldoor1${s}`));
+      const innerDoors = entries.filter((e) => e.lowerName === `wheeldoor2${s}`);
       const pivot = new THREE.Vector3(side === 'left' ? 1.96 : -1.96, -0.75, 2.24);
       registerGearSide(
         side,
@@ -1499,6 +2008,30 @@ export function buildAircraftMechanicalRig(
           closedAngle: 0,
         }
       );
+      if (innerDoors.length) {
+        const innerPivot = new THREE.Vector3(side === 'left' ? 0.06 : -0.06, -0.98, 2.20);
+        const idg = makePivot(innerPivot, modelRoot);
+        attachEntries(innerDoors, idg);
+        gears.push({
+          side,
+          retractGroup: makePivot(innerPivot, modelRoot),
+          oleoGroup: makePivot(new THREE.Vector3(), modelRoot),
+          wheelGroup: makePivot(new THREE.Vector3(), modelRoot),
+          wheelSpinAxis: 'y',
+          wheelSpinSign: 1,
+          wheelRadius: 0.31,
+          foldedRetractAngleZ: 0,
+          deployedRetractAngleZ: 0,
+          retractAxis: 'z',
+          retractTargetAngle: 0,
+          doorGroup: idg,
+          doorAxis: 'z',
+          doorOpenAngle: side === 'left' ? -1.42 : 1.42,
+          doorClosedAngle: 0,
+          unscaledContactLocal: new THREE.Vector3(side === 'left' ? 1.69 : -1.69, -2.56, 2.22),
+          unscaledCenterLocal: new THREE.Vector3(side === 'left' ? 1.69 : -1.69, -2.23, 2.22),
+        });
+      }
     }
     const tailWheel = entries.filter((e) => e.lowerName === 'tailwheel');
     const tailStrut = entries.filter((e) => e.lowerName.startsWith('tailgear'));
@@ -1686,8 +2219,20 @@ export function buildAircraftMechanicalRig(
   };
 
   addControlMatches((n) => n.includes('aileron') && !n.includes('tab') && !n.includes('linkage'), 'aileron');
-  addControlMatches((n) => (n.includes('flap') || n.includes('volet')) && !n.includes('cool') && !n.includes('indicator'), 'flap');
+  addControlMatches(
+    (n) => (n.includes('flap') || n.includes('volet')) && !n.includes('cool') && !n.includes('indicator') && !(id === 'hurricane' && n === 'flap'),
+    'flap'
+  );
   addControlMatches((n) => (n.includes('elevator') || n === 'profondeur') && !n.includes('tab') && !n.includes('rod'), 'elevator');
+  if (id === 'hurricane') {
+    const hurrElev = entries.filter(
+      (e) =>
+        !usedForPivot.has(e.mesh) &&
+        (e.lowerName === 'top' || e.lowerName === 'bottom' || e.lowerName === 'centre') &&
+        e.center.z < -3.22
+    );
+    rigSurfaceGroup(hurrElev, 'elevator', 'x', 1, 'maxZ');
+  }
   addControlMatches((n) => (n.includes('rudder') || n.startsWith('direction')) && !n.includes('tab') && !n.includes('rod') && !n.includes('fairing'), 'rudder');
   if (id === 'ju87-stuka') {
     addControlMatches((n) => n === 'freind' || n === 'freing', 'diveBrake');
@@ -1790,13 +2335,36 @@ export function buildAircraftMechanicalRig(
 
   // Apply stationary oleo compression (0.18 main / 0.16 tail) and refine pitch/height via ACTUAL rotated tire AABB bounds!
   const leftTireMeshes = leftGear
-    ? entries.filter((e) => e.lowerName === 'wheell' || e.lowerName === 'roueg' || e.lowerName === 'mainwheelleft').map((e) => e.mesh)
+    ? entries
+        .filter(
+          (e) =>
+            e.lowerName === 'wheell' ||
+            e.lowerName === 'roueg' ||
+            e.lowerName === 'mainwheelleft' ||
+            (id === 'hurricane' && e.lowerName === 'tyre' && e.center.x > 0.3)
+        )
+        .map((e) => e.mesh)
     : [];
   const rightTireMeshes = rightGear
-    ? entries.filter((e) => e.lowerName === 'wheelr' || e.lowerName === 'roued' || e.lowerName === 'mainwheelright').map((e) => e.mesh)
+    ? entries
+        .filter(
+          (e) =>
+            e.lowerName === 'wheelr' ||
+            e.lowerName === 'roued' ||
+            e.lowerName === 'mainwheelright' ||
+            (id === 'hurricane' && e.lowerName === 'tyre' && e.center.x < -0.3)
+        )
+        .map((e) => e.mesh)
     : [];
   const tailTireMeshes = tailGear
-    ? entries.filter((e) => e.lowerName === 'tailwheel' || e.lowerName === 'rouea').map((e) => e.mesh)
+    ? entries
+        .filter(
+          (e) =>
+            e.lowerName === 'tailwheel' ||
+            e.lowerName === 'rouea' ||
+            (id === 'hurricane' && e.lowerName === 'tyre' && e.center.z < -2.0)
+        )
+        .map((e) => e.mesh)
     : [];
 
   const applyRestingOleo = () => {
@@ -1959,6 +2527,21 @@ export function buildAircraftMechanicalRig(
     }
     if (id === 'avro-lancaster' && lancasterLiveryUniform) {
       lancasterLiveryUniform.value = lancasterLiveryIdToIndex(schemeId);
+      return;
+    }
+    if (id === 'ju87-stuka' && ju87LiveryUniform) {
+      ju87LiveryUniform.value = ju87LiveryIdToIndex(schemeId);
+      return;
+    }
+    if (id === 'fw190' && fw190LiveryUniform) {
+      fw190LiveryUniform.value = fw190LiveryIdToIndex(schemeId);
+      return;
+    }
+    if (id === 'hurricane' && hurricaneLiveryUniform) {
+      hurricaneLiveryUniform.value = hurricaneLiveryIdToIndex(schemeId);
+      if (hurricaneVokesFilterGroup) {
+        hurricaneVokesFilterGroup.visible = schemeId === 'daf-trop-1941';
+      }
       return;
     }
     if (id !== 'spitfire' || !origSpitfireSkinTex || tuneCtx.spitfireSkinMaterials.length === 0) return;

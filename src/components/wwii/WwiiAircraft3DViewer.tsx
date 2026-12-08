@@ -507,13 +507,15 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
         0.95,
         worldCenter.z >= 0 ? 2.1 : -1.95
       );
-      if (compId === 'cockpit' || compId === 'cockpit-canopy' || compId === 'bubble-canopy') {
+      if (compId === 'cockpit' || compId === 'cockpit-canopy' || compId === 'bubble-canopy' || compId === 'canopy' || compId === 'humpback') {
         offset = new THREE.Vector3(1.52, 0.88, 0.88);
+      } else if (compId === 'chin-rad' || compId === 'bmw801' || compId === 'merlin-engine') {
+        offset = new THREE.Vector3(1.58, 0.16, 1.50);
       } else if (compId === 'merlin' || compId === 'engine-nacelles' || compId === 'packard-merlin') {
         offset = new THREE.Vector3(1.95, 0.45, 1.48);
-      } else if (compId === 'prophub' || compId === 'propellers' || compId === 'propeller') {
+      } else if (compId === 'prophub' || compId === 'propellers' || compId === 'propeller' || compId === 'prop') {
         offset = new THREE.Vector3(1.68, 0.42, 2.38);
-      } else if (compId === 'elliptical-wing' || compId === 'main-wings' || compId === 'laminar-wing') {
+      } else if (compId === 'elliptical-wing' || compId === 'main-wings' || compId === 'laminar-wing' || compId === 'gull-wing' || compId === 'wide-wing' || compId === 'thick-wing') {
         offset = new THREE.Vector3(1.65, 2.35, 2.25);
       } else if (compId === 'gear' || compId === 'landing-gear') {
         offset = new THREE.Vector3(1.65, 0.15, 1.75);
@@ -1273,7 +1275,11 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
           <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-400">
             {equipment.country === 'United States'
               ? 'USAAF Wartime Station (Britain)'
-              : 'RAF Wartime Airfield Station'}{' '}
+              : equipment.country === 'Germany'
+                ? 'Luftwaffe Forward Airfield Station'
+                : equipment.country === 'Japan'
+                  ? 'IJNAS Naval Air Station'
+                  : 'RAF Wartime Airfield Station'}{' '}
             · {equipment.country}
           </p>
           <h3 className="text-sm sm:text-base font-black truncate">
@@ -1396,7 +1402,11 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
                 <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
                   {equipment.country === 'United States'
                     ? 'Preparing USAAF Airfield & Physics Airframe'
-                    : 'Preparing RAF Airfield & Physics Airframe'}
+                    : equipment.country === 'Germany'
+                      ? 'Preparing Luftwaffe Field Airfield & Airframe'
+                      : equipment.country === 'Japan'
+                        ? 'Preparing IJNAS Airfield & Airframe'
+                        : 'Preparing RAF Airfield & Physics Airframe'}
                 </p>
                 <p className="text-sm font-semibold text-slate-200 mt-1">{equipment.name}</p>
                 <div className="w-64 h-2 bg-slate-800 rounded-full overflow-hidden mt-3 border border-slate-700">
@@ -1512,40 +1522,331 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
       {!showFallbackSchematic && isModelReady && !hudHidden && displayMode === 'livery' && (
         <div
           className={cn(
-            'flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-t text-xs z-20',
+            'flex flex-col gap-2 px-3.5 py-2.5 border-t text-xs z-20',
             isDarkTheme ? 'bg-slate-900/95 border-slate-800' : 'bg-[#1a130c]/95 border-amber-900/40'
           )}
         >
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 mr-1 flex items-center gap-1">
-              <Palette size={12} /> Historical Paint Schemes:
-            </span>
-            {equipment.paintSchemes.map((scheme) => {
-              const active = effectivePaintId === scheme.id;
-              return (
-                <button
-                  key={scheme.id}
-                  type="button"
-                  onClick={() => handlePickPaintScheme(scheme)}
-                  className={cn(
-                    'px-2.5 py-1 rounded-md text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors',
-                    active
-                      ? 'bg-amber-500 text-stone-950 border-amber-300'
-                      : 'border-slate-700 text-slate-200 hover:border-slate-500'
-                  )}
-                >
-                  <span
-                    className="w-2.5 h-2.5 rounded-full border border-white/40 inline-block"
-                    style={{ backgroundColor: scheme.primaryHex }}
-                  />
-                  <span>{scheme.name}</span>
-                </button>
-              );
-            })}
-          </div>
-          <span className="text-[11px] text-slate-400">
-            {equipment.paintSchemes.find((s) => s.id === effectivePaintId)?.notes}
-          </span>
+          {equipment.id === 'ju87-stuka' ? (
+            <>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1 shrink-0">
+                  <Palette size={12} /> Documented Historical Liveries:
+                </span>
+                <span className="text-[11px] text-slate-300 leading-snug">
+                  {equipment.paintSchemes.find((s) => s.id === effectivePaintId)?.notes}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                {equipment.paintSchemes.map((scheme) => {
+                  const active = effectivePaintId === scheme.id;
+                  const underHex =
+                    scheme.id === 'med-tropical' ? '#759ab5' : '#7395ab';
+                  return (
+                    <button
+                      key={scheme.id}
+                      type="button"
+                      onClick={() => handlePickPaintScheme(scheme)}
+                      className={cn(
+                        'p-2 rounded-lg border text-left flex items-center gap-2.5 cursor-pointer transition-colors',
+                        active
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-50'
+                          : 'bg-black/35 border-slate-700/80 text-slate-200 hover:border-slate-500'
+                      )}
+                    >
+                      {/* Thumbnail Livery Preview: Ju 87B-2 Profile & Wing Camouflage Swatch */}
+                      <svg
+                        viewBox="0 0 68 38"
+                        className="w-16 h-9 shrink-0 rounded border border-white/15 bg-slate-950"
+                        aria-hidden="true"
+                      >
+                        <rect width="68" height="24" fill={scheme.primaryHex} />
+                        <polygon points="0,0 28,0 18,24 0,24" fill={scheme.secondaryHex} opacity="0.72" />
+                        <rect y="24" width="68" height="14" fill={underHex} />
+                        {/* Stuka silhouette profile */}
+                        <path
+                          d="M 8 22 L 26 20 L 31 15 L 43 15 L 48 19 L 60 19 L 62 22 L 56 26 L 34 26 L 28 31 L 24 31 L 25 25 L 11 24 L 8 13 L 13 13 L 16 20 Z"
+                          fill={scheme.primaryHex}
+                          stroke="rgba(255,255,255,0.45)"
+                          strokeWidth="0.9"
+                        />
+                        {/* Theatre accent band / nose / wingtip */}
+                        <rect x="53" y="19" width="7" height="5" fill={scheme.accentHex} />
+                        <rect x="17" y="19.5" width="3" height="5" fill={scheme.accentHex} />
+                        {/* Mini Balkenkreuz mark */}
+                        <path
+                          d="M 22 20.5 H 26 V 24.5 H 22 Z"
+                          fill="none"
+                          stroke="#f8fafc"
+                          strokeWidth="1.2"
+                        />
+                        <path d="M 24 20.8 V 24.2 M 22.3 22.5 H 25.7" stroke="#0f172a" strokeWidth="1.1" />
+                      </svg>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-bold leading-tight truncate">{scheme.name}</p>
+                        <p className="text-[10px] text-amber-300/90 leading-tight mt-0.5 truncate">
+                          {scheme.theatre}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : equipment.id === 'fw190' ? (
+            <>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1 shrink-0">
+                  <Palette size={12} /> Documented Historical Liveries:
+                </span>
+                <span className="text-[11px] text-slate-300 leading-snug">
+                  {equipment.paintSchemes.find((s) => s.id === effectivePaintId)?.notes}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                {equipment.paintSchemes.map((scheme) => {
+                  const active = effectivePaintId === scheme.id;
+                  const underHex =
+                    scheme.id === 'late-reich' ? '#92a194' : '#8598a6';
+                  return (
+                    <button
+                      key={scheme.id}
+                      type="button"
+                      onClick={() => handlePickPaintScheme(scheme)}
+                      className={cn(
+                        'p-2 rounded-lg border text-left flex items-center gap-2.5 cursor-pointer transition-colors',
+                        active
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-50'
+                          : 'bg-black/35 border-slate-700/80 text-slate-200 hover:border-slate-500'
+                      )}
+                    >
+                      {/* Thumbnail Livery Preview: Fw 190 A-8 Profile & BMW 801 Camouflage Swatch */}
+                      <svg
+                        viewBox="0 0 68 38"
+                        className="w-16 h-9 shrink-0 rounded border border-white/15 bg-slate-950"
+                        aria-hidden="true"
+                      >
+                        <rect width="68" height="22" fill={scheme.primaryHex} />
+                        <polygon points="0,0 31,0 20,22 0,22" fill={scheme.secondaryHex} opacity="0.78" />
+                        <rect y="22" width="68" height="16" fill={underHex} />
+                        {/* Soft flank mottling preview */}
+                        <circle cx="24" cy="24.5" r="1.3" fill={scheme.primaryHex} opacity="0.65" />
+                        <circle cx="31" cy="24.8" r="1.4" fill={scheme.secondaryHex} opacity="0.65" />
+                        <circle cx="38" cy="24.4" r="1.2" fill={scheme.primaryHex} opacity="0.6" />
+                        {/* Fw 190 A-8 compact radial fuselage + cantilever tail + bubble canopy */}
+                        <path
+                          d="M 8 22 L 10 10 L 16 10 L 18 18 L 28 18 L 32 14.5 L 40 14.5 L 44 17.5 L 57 17.5 L 59 19 L 62 21.5 L 59 25 L 56 26.5 L 25 26 L 14 25 L 11 28 L 8 28 L 9.5 23 Z"
+                          fill={scheme.primaryHex}
+                          stroke="rgba(255,255,255,0.45)"
+                          strokeWidth="0.9"
+                        />
+                        {/* RLM 76 underside hull & spinner nose cone */}
+                        <path
+                          d="M 18 22.5 L 57 22.5 L 56 26.3 L 25 25.8 L 14 24.7 Z"
+                          fill={underHex}
+                          opacity="0.92"
+                        />
+                        <polygon points="59,19.2 64.5,22 59,24.8" fill="#232925" />
+                        <line x1="60" y1="20.6" x2="63" y2="23.1" stroke="#f8fafc" strokeWidth="0.9" />
+                        {/* Scheme-specific theatre bands & trim */}
+                        {scheme.id === 'late-reich' && (
+                          <>
+                            <rect x="19" y="18.2" width="2" height="7" fill="#dc2626" />
+                            <rect x="21" y="18.2" width="2" height="7" fill="#f8fafc" />
+                            <rect x="23" y="18.2" width="2" height="7" fill="#dc2626" />
+                          </>
+                        )}
+                        {scheme.id === 'grau-1944' && (
+                          <rect x="20" y="18.2" width="4" height="7" fill="#dce3e8" opacity="0.85" />
+                        )}
+                        {scheme.id === 'ostfront-1944' && (
+                          <>
+                            <rect x="20" y="18.2" width="4.2" height="7" fill="#eab308" />
+                            <polygon points="50,23.2 58.5,23.2 57.5,26.4 50,26.2" fill="#eab308" />
+                          </>
+                        )}
+                        {scheme.id === 'jg26-abbeyville' && (
+                          <>
+                            <rect x="55" y="17.8" width="2.5" height="4.5" fill="#111827" />
+                            <rect x="55" y="19.5" width="2.5" height="2" fill="#f8fafc" />
+                            <polygon points="50,23.2 58.5,23.2 57.5,26.4 50,26.2" fill="#f59e0b" />
+                            <rect x="9.8" y="11" width="3.5" height="7" fill="#f59e0b" />
+                          </>
+                        )}
+                        {/* Mini Balkenkreuz mark */}
+                        <path
+                          d="M 27 19.8 H 31.5 V 24.3 H 27 Z"
+                          fill="none"
+                          stroke="#f8fafc"
+                          strokeWidth="1.2"
+                        />
+                        <path d="M 29.25 20.1 V 24 M 27.3 22.05 H 31.2" stroke="#0f172a" strokeWidth="1.15" />
+                      </svg>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-bold leading-tight truncate">{scheme.name}</p>
+                        <p className="text-[10px] text-amber-300/90 leading-tight mt-0.5 truncate">
+                          {scheme.theatre}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : equipment.id === 'hurricane' ? (
+            <>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1 shrink-0">
+                  <Palette size={12} /> Documented Historical Liveries:
+                </span>
+                <span className="text-[11px] text-slate-300 leading-snug">
+                  {equipment.paintSchemes.find((s) => s.id === effectivePaintId)?.notes}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                {equipment.paintSchemes.map((scheme) => {
+                  const active = effectivePaintId === scheme.id;
+                  const underHex =
+                    scheme.id === 'early-bef-1940'
+                      ? '#15181b'
+                      : scheme.id === 'daf-trop-1941'
+                        ? '#4d7599'
+                        : '#9eb3a0';
+                  const spinHex =
+                    scheme.id === 'daf-trop-1941'
+                      ? '#8c2822'
+                      : scheme.id === 'sqn-242-bader'
+                        ? '#9eb3a0'
+                        : '#181a1d';
+                  const sqnCode =
+                    scheme.id === 'early-bef-1940'
+                      ? 'JX'
+                      : scheme.id === 'daf-trop-1941'
+                        ? 'OS'
+                        : scheme.id === 'sqn-242-bader'
+                          ? 'LE'
+                          : 'RF';
+                  return (
+                    <button
+                      key={scheme.id}
+                      type="button"
+                      onClick={() => handlePickPaintScheme(scheme)}
+                      className={cn(
+                        'p-2 rounded-lg border text-left flex items-center gap-2.5 cursor-pointer transition-colors',
+                        active
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-50'
+                          : 'bg-black/35 border-slate-700/80 text-slate-200 hover:border-slate-500'
+                      )}
+                    >
+                      {/* Thumbnail Livery Preview: Hawker Hurricane Mk I Profile, Roundel & Fin Flash */}
+                      <svg
+                        viewBox="0 0 68 38"
+                        className="w-16 h-9 shrink-0 rounded border border-white/15 bg-slate-950"
+                        aria-hidden="true"
+                      >
+                        <rect width="68" height="23" fill={scheme.primaryHex} />
+                        <polygon points="0,0 32,0 22,23 0,23" fill={scheme.secondaryHex} opacity="0.82" />
+                        <rect y="23" width="68" height="15" fill={underHex} />
+                        {scheme.id === 'early-bef-1940' && (
+                          <rect x="34" y="23" width="34" height="15" fill="#d8dad5" />
+                        )}
+                        {/* Hurricane Mk I humped canopy + Merlin nose + rounded tail silhouette */}
+                        <path
+                          d="M 7 22 L 9 11 Q 12 9 15 11 L 17 17.5 L 27 17.5 L 31 13.5 L 40 13.5 L 44 17 L 58 17.8 L 62 20.5 L 59 24.5 L 43 26.2 L 33 26.2 L 30 24.8 L 12 24.2 L 7 23 Z"
+                          fill={scheme.primaryHex}
+                          stroke="rgba(255,255,255,0.45)"
+                          strokeWidth="0.9"
+                        />
+                        {/* Underside belly + radiator bath */}
+                        <path
+                          d="M 12 22.8 L 58 22.5 L 57 24.6 L 42 26 L 33 26 L 30 24.2 L 12 24 Z"
+                          fill={underHex}
+                          opacity="0.95"
+                        />
+                        {/* Optional Vokes Desert Chin Filter on DAF Trop */}
+                        {scheme.id === 'daf-trop-1941' && (
+                          <path d="M 48 24.2 L 58.5 24.2 L 58.5 26.4 L 49.5 26.2 Z" fill="#9b7d46" />
+                        )}
+                        {/* Spinner cone */}
+                        <polygon points="59,18.2 64.5,20.8 59,23.8" fill={spinHex} />
+                        {/* Sky rear fuselage band (1940 BoB standard) */}
+                        {(scheme.id === 'bob-303' || scheme.id === 'sqn-242-bader') && (
+                          <rect x="17.5" y="17.7" width="3.5" height="6.2" fill="#9eb3a0" />
+                        )}
+                        {/* Fin flash or full-rudder stripes */}
+                        {scheme.id === 'early-bef-1940' ? (
+                          <>
+                            <rect x="8.2" y="11.2" width="1.4" height="10.5" fill="#1d4ed8" />
+                            <rect x="9.6" y="11.2" width="1.4" height="10.5" fill="#f8fafc" />
+                            <rect x="11.0" y="11.2" width="1.4" height="10.5" fill="#dc2626" />
+                          </>
+                        ) : (
+                          <>
+                            <rect x="11.4" y="12.2" width="1.2" height="4.8" fill="#1d4ed8" />
+                            <rect x="12.6" y="12.2" width="1.2" height="4.8" fill="#f8fafc" />
+                            <rect x="13.8" y="12.2" width="1.2" height="4.8" fill="#dc2626" />
+                          </>
+                        )}
+                        {/* RAF Type A1 Roundel */}
+                        <circle cx="28" cy="20.8" r="3.1" fill="#eab308" />
+                        <circle cx="28" cy="20.8" r="2.5" fill="#1e3a8a" />
+                        <circle cx="28" cy="20.8" r="1.5" fill="#f8fafc" />
+                        <circle cx="28" cy="20.8" r="0.7" fill="#dc2626" />
+                        <text
+                          x="36"
+                          y="22.1"
+                          fontSize="4.2"
+                          fontWeight="bold"
+                          fill="#cbd5e1"
+                          textAnchor="middle"
+                        >
+                          {sqnCode}
+                        </text>
+                      </svg>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-bold leading-tight truncate">{scheme.name}</p>
+                        <p className="text-[10px] text-amber-300/90 leading-tight mt-0.5 truncate">
+                          {scheme.theatre}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 mr-1 flex items-center gap-1">
+                  <Palette size={12} /> Historical Paint Schemes:
+                </span>
+                {equipment.paintSchemes.map((scheme) => {
+                  const active = effectivePaintId === scheme.id;
+                  return (
+                    <button
+                      key={scheme.id}
+                      type="button"
+                      onClick={() => handlePickPaintScheme(scheme)}
+                      className={cn(
+                        'px-2.5 py-1 rounded-md text-[11px] font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors',
+                        active
+                          ? 'bg-amber-500 text-stone-950 border-amber-300'
+                          : 'border-slate-700 text-slate-200 hover:border-slate-500'
+                      )}
+                    >
+                      <span
+                        className="w-2.5 h-2.5 rounded-full border border-white/40 inline-block"
+                        style={{ backgroundColor: scheme.primaryHex }}
+                      />
+                      <span>{scheme.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="text-[11px] text-slate-400">
+                {equipment.paintSchemes.find((s) => s.id === effectivePaintId)?.notes}
+              </span>
+            </div>
+          )}
         </div>
       )}
 
@@ -1794,7 +2095,11 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
         <span>
           {showFallbackSchematic
             ? 'Click schematic zones or Component Explorer buttons below to inspect assemblies'
-            : `${AIRFIELD_ENV_PRESETS[envPreset].label} · ${activeDemoDescriptor.description}`}
+            : `${
+                equipment.country === 'Germany' && envPreset === 'overcast'
+                  ? 'Overcast German Forward Airfield'
+                  : AIRFIELD_ENV_PRESETS[envPreset].label
+              } · ${activeDemoDescriptor.description}`}
         </span>
         {equipment.attribution && <span className="opacity-80">{equipment.attribution}</span>}
       </div>
