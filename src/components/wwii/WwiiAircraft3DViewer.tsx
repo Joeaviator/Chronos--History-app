@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+THREE.Cache.enabled = true;
 import {
   AlertCircle,
   CloudRain,
@@ -82,12 +84,12 @@ interface CameraViewPreset {
 
 const CAMERA_VIEWS: CameraViewPreset[] = [
   { id: 'showcase', label: '3/4 Airfield', pos: [6.4, 2.35, 7.2], target: [0, 1.15, 0.25] },
-  { id: 'front', label: 'Front', pos: [0, 1.65, 9.2], target: [0, 1.3, 0] },
-  { id: 'left', label: 'Left Side', pos: [10.4, 1.55, 0], target: [0, 1.2, 0] },
-  { id: 'right', label: 'Right Side', pos: [-10.4, 1.55, 0], target: [0, 1.2, 0] },
-  { id: 'rear', label: 'Rear', pos: [0, 2.05, -9.5], target: [0, 1.25, 0] },
-  { id: 'top', label: 'Overhead', pos: [0, 14.0, 0.06], target: [0, 0.8, 0] },
-  { id: 'underside', label: 'Underside', pos: [2.9, 0.45, 3.6], target: [0, 2.75, 0.2], liftY: 1.6 },
+  { id: 'front', label: 'Front', pos: [0, 1.85, 10.6], target: [0, 1.45, 0] },
+  { id: 'left', label: 'Left Side', pos: [11.4, 1.65, -0.2], target: [0, 1.38, -0.2] },
+  { id: 'right', label: 'Right Side', pos: [-11.4, 1.65, -0.2], target: [0, 1.38, -0.2] },
+  { id: 'rear', label: 'Rear', pos: [0, 2.15, -10.2], target: [0, 1.25, 0] },
+  { id: 'top', label: 'Overhead', pos: [0, 19.2, 0.08], target: [0, 0.8, -0.35] },
+  { id: 'underside', label: 'Underside', pos: [3.6, 0.55, 4.4], target: [0, 2.7, 0.25], liftY: 1.6 },
   { id: 'ground', label: 'Ground Level', pos: [4.8, 0.6, 5.4], target: [0, 1.25, 0.35] },
   { id: 'elevated', label: 'Elevated', pos: [9.4, 4.7, 9.6], target: [-0.8, 1.1, 0] },
 ];
@@ -168,6 +170,12 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
     activePaintScheme?.id || equipment.paintSchemes[0]?.id || 'bob-tls'
   );
   const effectivePaintId = activePaintScheme?.id || localPaintId;
+  const effectivePaintIdRef = useRef<string>(effectivePaintId);
+  effectivePaintIdRef.current = effectivePaintId;
+
+  useEffect(() => {
+    setLocalPaintId(activePaintScheme?.id || equipment.paintSchemes[0]?.id || 'bob-tls');
+  }, [equipment.id, equipment.paintSchemes, activePaintScheme?.id]);
 
   // Interactive Physics & Mechanical States
   const [demoMode, setDemoMode] = useState<AircraftDemoModeId>('stationary');
@@ -306,12 +314,12 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
     scheduleRenderRef.current?.();
   }, [envPreset, isModelReady]);
 
-  // Apply highlight to selected component meshes (preserving transparent glass clarity)
+  // Apply highlight to selected component meshes (preserving true PBR materials in Close-Up mode)
   useEffect(() => {
     const meshes = allModelMeshesRef.current;
     if (meshes.length === 0) return;
     const highlighted = new Set<THREE.Mesh>();
-    if (selectedComponentId && compGeoRef.current[selectedComponentId]) {
+    if (displayMode !== 'closeup' && selectedComponentId && compGeoRef.current[selectedComponentId]) {
       compGeoRef.current[selectedComponentId].meshes.forEach((m) => highlighted.add(m));
     }
 
@@ -332,7 +340,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
       });
     });
     scheduleRenderRef.current?.();
-  }, [selectedComponentId, envPreset, isModelReady]);
+  }, [selectedComponentId, envPreset, isModelReady, displayMode]);
 
   useEffect(() => {
     scheduleRenderRef.current?.();
@@ -499,18 +507,20 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
         0.95,
         worldCenter.z >= 0 ? 2.1 : -1.95
       );
-      if (compId === 'cockpit' || compId === 'cockpit-canopy') {
-        offset = new THREE.Vector3(1.48, 0.92, 0.92);
-      } else if (compId === 'merlin' || compId === 'engine-nacelles') {
-        offset = new THREE.Vector3(1.85, 0.45, 1.45);
-      } else if (compId === 'prophub' || compId === 'propellers') {
-        offset = new THREE.Vector3(1.65, 0.42, 2.35);
-      } else if (compId === 'elliptical-wing' || compId === 'main-wings') {
+      if (compId === 'cockpit' || compId === 'cockpit-canopy' || compId === 'bubble-canopy') {
+        offset = new THREE.Vector3(1.52, 0.88, 0.88);
+      } else if (compId === 'merlin' || compId === 'engine-nacelles' || compId === 'packard-merlin') {
+        offset = new THREE.Vector3(1.95, 0.45, 1.48);
+      } else if (compId === 'prophub' || compId === 'propellers' || compId === 'propeller') {
+        offset = new THREE.Vector3(1.68, 0.42, 2.38);
+      } else if (compId === 'elliptical-wing' || compId === 'main-wings' || compId === 'laminar-wing') {
         offset = new THREE.Vector3(1.65, 2.35, 2.25);
       } else if (compId === 'gear' || compId === 'landing-gear') {
         offset = new THREE.Vector3(1.65, 0.15, 1.75);
-      } else if (compId === 'empennage' || compId === 'tail-assembly') {
+      } else if (compId === 'empennage' || compId === 'tail-assembly' || compId === 'tail') {
         offset = new THREE.Vector3(2.25, 0.72, -1.65);
+      } else if (compId === 'radiator-intake' || compId === 'fuselage') {
+        offset = new THREE.Vector3(2.25, -0.15, 0.65);
       } else {
         const dist = Math.max(data.focusRadius * 2.1, 2.55);
         offset.setLength(dist);
@@ -786,7 +796,7 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
         compGeoRef.current = rig.componentMap;
         allModelMeshesRef.current = rig.allMeshes;
 
-        rig.setPaintScheme(effectivePaintId);
+        rig.setPaintScheme(effectivePaintIdRef.current);
 
         if (typeof window !== 'undefined') {
           (window as unknown as Record<string, unknown>).__chronosSpitfireDebug = {
@@ -1261,7 +1271,10 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
       >
         <div className="min-w-0">
           <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-400">
-            RAF Wartime Airfield Station · {equipment.country}
+            {equipment.country === 'United States'
+              ? 'USAAF Wartime Station (Britain)'
+              : 'RAF Wartime Airfield Station'}{' '}
+            · {equipment.country}
           </p>
           <h3 className="text-sm sm:text-base font-black truncate">
             {equipment.name}{' '}
@@ -1381,7 +1394,9 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
             {!isModelReady && (
               <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#0b1018]/92 px-6 text-center">
                 <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
-                  Preparing RAF Airfield &amp; Physics Airframe
+                  {equipment.country === 'United States'
+                    ? 'Preparing USAAF Airfield & Physics Airframe'
+                    : 'Preparing RAF Airfield & Physics Airframe'}
                 </p>
                 <p className="text-sm font-semibold text-slate-200 mt-1">{equipment.name}</p>
                 <div className="w-64 h-2 bg-slate-800 rounded-full overflow-hidden mt-3 border border-slate-700">
