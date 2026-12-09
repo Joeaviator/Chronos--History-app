@@ -28,6 +28,9 @@ import { WWII_ARCHIVAL_PLATES } from '../../data/wwii/archivalAssets';
 import { WwiiEquipment, WwiiEquipmentCategory, WwiiPaintScheme } from '../../data/wwii/types';
 import { AircraftDiagramSvg } from './AircraftDiagramSvg';
 import { TigerDiagramSvg, TigerZoneId } from './TigerDiagramSvg';
+import { T34DiagramSvg, T34ZoneId } from './T34DiagramSvg';
+import { ShermanDiagramSvg, ShermanZoneId } from './ShermanDiagramSvg';
+import { ChurchillDiagramSvg, ChurchillZoneId } from './ChurchillDiagramSvg';
 
 const LazyTech3DViewer = lazy(() =>
   import('./WwiiTech3DViewer').then((m) => ({ default: m.WwiiTech3DViewer }))
@@ -37,6 +40,15 @@ const LazyAircraft3DViewer = lazy(() =>
 );
 const LazyTiger3DViewer = lazy(() =>
   import('./WwiiTiger3DViewer').then((m) => ({ default: m.WwiiTiger3DViewer }))
+);
+const LazyT34Viewer = lazy(() =>
+  import('./WwiiT34Viewer').then((m) => ({ default: m.WwiiT34Viewer }))
+);
+const LazyShermanViewer = lazy(() =>
+  import('./WwiiShermanViewer').then((m) => ({ default: m.WwiiShermanViewer }))
+);
+const LazyChurchillViewer = lazy(() =>
+  import('./WwiiChurchillViewer').then((m) => ({ default: m.WwiiChurchillViewer }))
 );
 
 const TIGER_COMP_TO_ZONE: Record<string, TigerZoneId> = {
@@ -48,6 +60,39 @@ const TIGER_COMP_TO_ZONE: Record<string, TigerZoneId> = {
   'tiger-tracks': 'tracks',
   'tiger-engine': 'engine-deck',
   'tiger-hull': 'hull-sponsons',
+};
+
+const T34_COMP_TO_ZONE: Record<string, T34ZoneId> = {
+  't34-85mm': 'gun-85',
+  't34-turret': 'turret-mantlet',
+  't34-cupola': 'cupola',
+  't34-glacis': 'glacis-driver',
+  't34-christie': 'christie-wheels',
+  't34-tracks': 'tracks',
+  't34-engine': 'engine-deck',
+  't34-hull': 'hull-fuel',
+};
+
+const SHERMAN_COMP_TO_ZONE: Record<string, ShermanZoneId> = {
+  'sherman-76mm': 'gun-76',
+  'sherman-turret': 'turret-t23',
+  'sherman-cupola': 'cupola',
+  'sherman-glacis': 'glacis-hatches',
+  'sherman-hvss': 'hvss-suspension',
+  'sherman-tracks': 'tracks',
+  'sherman-engine': 'engine-deck',
+  'sherman-hull': 'hull-stowage',
+};
+
+const CHURCHILL_COMP_TO_ZONE: Record<string, ChurchillZoneId> = {
+  'churchill-75mm': 'gun-75',
+  'churchill-turret': 'turret-152',
+  'churchill-cupola': 'cupola',
+  'churchill-glacis': 'glacis-152',
+  'churchill-wheels': 'bogies-11',
+  'churchill-tracks': 'tracks',
+  'churchill-engine': 'engine-deck',
+  'churchill-hull': 'hull-doors',
 };
 
 interface WwiiTechMuseumProps {
@@ -116,7 +161,11 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
       setCountryFilter('ALL');
       setSelectedId(found.id);
       setSelectedComponentId(
-        found.category === 'aircraft' || found.id === 'tiger-i'
+        found.category === 'aircraft' ||
+          found.id === 'tiger-i' ||
+          found.id === 't34' ||
+          found.id === 'm4-sherman' ||
+          found.id === 'churchill-tank'
           ? null
           : found.components[0]?.id || null
       );
@@ -153,7 +202,11 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
   const handleSelectItem = (item: WwiiEquipment) => {
     setSelectedId(item.id);
     setSelectedComponentId(
-      item.category === 'aircraft' || item.id === 'tiger-i'
+      item.category === 'aircraft' ||
+        item.id === 'tiger-i' ||
+        item.id === 't34' ||
+        item.id === 'm4-sherman' ||
+        item.id === 'churchill-tank'
         ? null
         : item.components[0]?.id || null
     );
@@ -474,6 +527,36 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                   focusRequestTick={focusRequestTick}
                   isDarkTheme={isDark}
                 />
+              ) : activeItem.id === 't34' ? (
+                <LazyT34Viewer
+                  equipment={activeItem}
+                  selectedComponentId={selectedComponentId}
+                  onSelectComponent={handleSelectComponent}
+                  activePaintScheme={activePaint}
+                  onSelectPaintScheme={setActivePaint}
+                  focusRequestTick={focusRequestTick}
+                  isDarkTheme={isDark}
+                />
+              ) : activeItem.id === 'm4-sherman' ? (
+                <LazyShermanViewer
+                  equipment={activeItem}
+                  selectedComponentId={selectedComponentId}
+                  onSelectComponent={handleSelectComponent}
+                  activePaintScheme={activePaint}
+                  onSelectPaintScheme={setActivePaint}
+                  focusRequestTick={focusRequestTick}
+                  isDarkTheme={isDark}
+                />
+              ) : activeItem.id === 'churchill-tank' ? (
+                <LazyChurchillViewer
+                  equipment={activeItem}
+                  selectedComponentId={selectedComponentId}
+                  onSelectComponent={handleSelectComponent}
+                  activePaintScheme={activePaint}
+                  onSelectPaintScheme={setActivePaint}
+                  focusRequestTick={focusRequestTick}
+                  isDarkTheme={isDark}
+                />
               ) : (
                 <LazyTech3DViewer
                   equipment={activeItem}
@@ -499,18 +582,29 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                     <Wrench size={13} />
                     {activeItem.category === 'aircraft'
                       ? 'Aircraft Component Explorer & Blueprint'
-                      : activeItem.id === 'tiger-i'
+                      : activeItem.id === 'tiger-i' ||
+                          activeItem.id === 't34' ||
+                          activeItem.id === 'm4-sherman' ||
+                          activeItem.id === 'churchill-tank'
                         ? 'Armour Component Explorer & Orthographic Blueprint'
                         : 'Inspect Assemblies & Sub-Systems'}
                   </h3>
-                  {(activeItem.category === 'aircraft' || activeItem.id === 'tiger-i') && (
+                  {(activeItem.category === 'aircraft' ||
+                    activeItem.id === 'tiger-i' ||
+                    activeItem.id === 't34' ||
+                    activeItem.id === 'm4-sherman' ||
+                    activeItem.id === 'churchill-tank') && (
                     <p className="text-xs opacity-70 mt-0.5">
                       Select any assembly below or click directly on the 3D model to highlight it, focus a close-up, and inspect its technical schematic.
                     </p>
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {(activeItem.category === 'aircraft' || activeItem.id === 'tiger-i') &&
+                  {(activeItem.category === 'aircraft' ||
+                    activeItem.id === 'tiger-i' ||
+                    activeItem.id === 't34' ||
+                    activeItem.id === 'm4-sherman' ||
+                    activeItem.id === 'churchill-tank') &&
                     selectedComponentId && (
                       <button
                         type="button"
@@ -539,7 +633,11 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
               <div className="flex flex-wrap gap-2">
                 {activeItem.components.map((comp, idx) => {
                   const isInteractiveModel =
-                    activeItem.category === 'aircraft' || activeItem.id === 'tiger-i';
+                    activeItem.category === 'aircraft' ||
+                    activeItem.id === 'tiger-i' ||
+                    activeItem.id === 't34' ||
+                    activeItem.id === 'm4-sherman' ||
+                    activeItem.id === 'churchill-tank';
                   const isHighlighted = isInteractiveModel
                     ? selectedComponentId === comp.id
                     : activeComponent?.id === comp.id;
@@ -562,7 +660,11 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
               </div>
 
               {activeComponent &&
-                (activeItem.category === 'aircraft' || activeItem.id === 'tiger-i' ? (
+                (activeItem.category === 'aircraft' ||
+                activeItem.id === 'tiger-i' ||
+                activeItem.id === 't34' ||
+                activeItem.id === 'm4-sherman' ||
+                activeItem.id === 'churchill-tank' ? (
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start pt-1">
                     <div className="lg:col-span-6 p-4 rounded-xl bg-black/35 border border-white/10 space-y-3">
                       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -616,12 +718,45 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                             if (matched) handleSelectComponent(matched.id, true);
                           }}
                         />
-                      ) : (
+                      ) : activeItem.id === 'tiger-i' ? (
                         <TigerDiagramSvg
                           equipment={activeItem}
                           activeZone={TIGER_COMP_TO_ZONE[activeComponent.id]}
                           onSelectZone={(zone) => {
                             const matchedId = Object.entries(TIGER_COMP_TO_ZONE).find(
+                              ([, z]) => z === zone
+                            )?.[0];
+                            if (matchedId) handleSelectComponent(matchedId, true);
+                          }}
+                        />
+                      ) : activeItem.id === 't34' ? (
+                        <T34DiagramSvg
+                          equipment={activeItem}
+                          activeZone={T34_COMP_TO_ZONE[activeComponent.id]}
+                          onSelectZone={(zone) => {
+                            const matchedId = Object.entries(T34_COMP_TO_ZONE).find(
+                              ([, z]) => z === zone
+                            )?.[0];
+                            if (matchedId) handleSelectComponent(matchedId, true);
+                          }}
+                        />
+                      ) : activeItem.id === 'm4-sherman' ? (
+                        <ShermanDiagramSvg
+                          equipment={activeItem}
+                          activeZone={SHERMAN_COMP_TO_ZONE[activeComponent.id]}
+                          onSelectZone={(zone) => {
+                            const matchedId = Object.entries(SHERMAN_COMP_TO_ZONE).find(
+                              ([, z]) => z === zone
+                            )?.[0];
+                            if (matchedId) handleSelectComponent(matchedId, true);
+                          }}
+                        />
+                      ) : (
+                        <ChurchillDiagramSvg
+                          equipment={activeItem}
+                          activeZone={CHURCHILL_COMP_TO_ZONE[activeComponent.id]}
+                          onSelectZone={(zone) => {
+                            const matchedId = Object.entries(CHURCHILL_COMP_TO_ZONE).find(
                               ([, z]) => z === zone
                             )?.[0];
                             if (matchedId) handleSelectComponent(matchedId, true);
