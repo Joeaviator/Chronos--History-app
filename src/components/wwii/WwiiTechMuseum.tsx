@@ -27,6 +27,7 @@ import {
 import { WWII_ARCHIVAL_PLATES } from '../../data/wwii/archivalAssets';
 import { WwiiEquipment, WwiiEquipmentCategory, WwiiPaintScheme } from '../../data/wwii/types';
 import { AircraftDiagramSvg } from './AircraftDiagramSvg';
+import { TigerDiagramSvg, TigerZoneId } from './TigerDiagramSvg';
 
 const LazyTech3DViewer = lazy(() =>
   import('./WwiiTech3DViewer').then((m) => ({ default: m.WwiiTech3DViewer }))
@@ -34,6 +35,20 @@ const LazyTech3DViewer = lazy(() =>
 const LazyAircraft3DViewer = lazy(() =>
   import('./WwiiAircraft3DViewer').then((m) => ({ default: m.WwiiAircraft3DViewer }))
 );
+const LazyTiger3DViewer = lazy(() =>
+  import('./WwiiTiger3DViewer').then((m) => ({ default: m.WwiiTiger3DViewer }))
+);
+
+const TIGER_COMP_TO_ZONE: Record<string, TigerZoneId> = {
+  'tiger-88': 'gun-88',
+  'tiger-mantlet': 'turret-mantlet',
+  'tiger-cupola': 'cupola',
+  'tiger-glacis': 'glacis-visor',
+  'tiger-wheels': 'running-gear',
+  'tiger-tracks': 'tracks',
+  'tiger-engine': 'engine-deck',
+  'tiger-hull': 'hull-sponsons',
+};
 
 interface WwiiTechMuseumProps {
   initialEquipmentId?: string | null;
@@ -100,7 +115,11 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
       setTab(found.category);
       setCountryFilter('ALL');
       setSelectedId(found.id);
-      setSelectedComponentId(found.category === 'aircraft' ? null : found.components[0]?.id || null);
+      setSelectedComponentId(
+        found.category === 'aircraft' || found.id === 'tiger-i'
+          ? null
+          : found.components[0]?.id || null
+      );
       setFocusRequestTick(0);
       setActivePaint(found.paintSchemes[0]);
     }
@@ -133,7 +152,11 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
 
   const handleSelectItem = (item: WwiiEquipment) => {
     setSelectedId(item.id);
-    setSelectedComponentId(item.category === 'aircraft' ? null : item.components[0]?.id || null);
+    setSelectedComponentId(
+      item.category === 'aircraft' || item.id === 'tiger-i'
+        ? null
+        : item.components[0]?.id || null
+    );
     setFocusRequestTick(0);
     setActivePaint(item.paintSchemes[0]);
     setCatalogExpandedMobile(false);
@@ -441,6 +464,16 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                   focusRequestTick={focusRequestTick}
                   isDarkTheme={isDark}
                 />
+              ) : activeItem.id === 'tiger-i' ? (
+                <LazyTiger3DViewer
+                  equipment={activeItem}
+                  selectedComponentId={selectedComponentId}
+                  onSelectComponent={handleSelectComponent}
+                  activePaintScheme={activePaint}
+                  onSelectPaintScheme={setActivePaint}
+                  focusRequestTick={focusRequestTick}
+                  isDarkTheme={isDark}
+                />
               ) : (
                 <LazyTech3DViewer
                   equipment={activeItem}
@@ -466,24 +499,27 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                     <Wrench size={13} />
                     {activeItem.category === 'aircraft'
                       ? 'Aircraft Component Explorer & Blueprint'
-                      : 'Inspect Assemblies & Sub-Systems'}
+                      : activeItem.id === 'tiger-i'
+                        ? 'Armour Component Explorer & Orthographic Blueprint'
+                        : 'Inspect Assemblies & Sub-Systems'}
                   </h3>
-                  {activeItem.category === 'aircraft' && (
+                  {(activeItem.category === 'aircraft' || activeItem.id === 'tiger-i') && (
                     <p className="text-xs opacity-70 mt-0.5">
-                      Select any structural assembly to highlight it on the 3D airframe, inspect a close-up, and view its orthographic schematic zone.
+                      Select any assembly below or click directly on the 3D model to highlight it, focus a close-up, and inspect its technical schematic.
                     </p>
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {activeItem.category === 'aircraft' && selectedComponentId && (
-                    <button
-                      type="button"
-                      onClick={() => handleSelectComponent(null, false)}
-                      className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 hover:border-slate-500 cursor-pointer"
-                    >
-                      Clear Highlight
-                    </button>
-                  )}
+                  {(activeItem.category === 'aircraft' || activeItem.id === 'tiger-i') &&
+                    selectedComponentId && (
+                      <button
+                        type="button"
+                        onClick={() => handleSelectComponent(null, false)}
+                        className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 hover:border-slate-500 cursor-pointer"
+                      >
+                        Clear Highlight
+                      </button>
+                    )}
                   <button
                     type="button"
                     onClick={() => setCompareMode((v) => !v)}
@@ -502,15 +538,16 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
 
               <div className="flex flex-wrap gap-2">
                 {activeItem.components.map((comp, idx) => {
-                  const isHighlighted =
-                    activeItem.category === 'aircraft'
-                      ? selectedComponentId === comp.id
-                      : activeComponent?.id === comp.id;
+                  const isInteractiveModel =
+                    activeItem.category === 'aircraft' || activeItem.id === 'tiger-i';
+                  const isHighlighted = isInteractiveModel
+                    ? selectedComponentId === comp.id
+                    : activeComponent?.id === comp.id;
                   return (
                     <button
                       key={comp.id}
                       type="button"
-                      onClick={() => handleSelectComponent(comp.id, activeItem.category === 'aircraft')}
+                      onClick={() => handleSelectComponent(comp.id, isInteractiveModel)}
                       className={cn(
                         'px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors',
                         isHighlighted
@@ -525,7 +562,7 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
               </div>
 
               {activeComponent &&
-                (activeItem.category === 'aircraft' ? (
+                (activeItem.category === 'aircraft' || activeItem.id === 'tiger-i' ? (
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start pt-1">
                     <div className="lg:col-span-6 p-4 rounded-xl bg-black/35 border border-white/10 space-y-3">
                       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -568,16 +605,29 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                     </div>
 
                     <div className="lg:col-span-6">
-                      <AircraftDiagramSvg
-                        equipment={activeItem}
-                        activeZone={activeComponent.diagramZone}
-                        onSelectZone={(zone) => {
-                          const matched = activeItem.components.find(
-                            (c) => c.diagramZone === zone
-                          );
-                          if (matched) handleSelectComponent(matched.id, true);
-                        }}
-                      />
+                      {activeItem.category === 'aircraft' ? (
+                        <AircraftDiagramSvg
+                          equipment={activeItem}
+                          activeZone={activeComponent.diagramZone}
+                          onSelectZone={(zone) => {
+                            const matched = activeItem.components.find(
+                              (c) => c.diagramZone === zone
+                            );
+                            if (matched) handleSelectComponent(matched.id, true);
+                          }}
+                        />
+                      ) : (
+                        <TigerDiagramSvg
+                          equipment={activeItem}
+                          activeZone={TIGER_COMP_TO_ZONE[activeComponent.id]}
+                          onSelectZone={(zone) => {
+                            const matchedId = Object.entries(TIGER_COMP_TO_ZONE).find(
+                              ([, z]) => z === zone
+                            )?.[0];
+                            if (matchedId) handleSelectComponent(matchedId, true);
+                          }}
+                        />
+                      )}
                     </div>
                   </div>
                 ) : (
