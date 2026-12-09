@@ -11,7 +11,6 @@ import {
   OperationType,
   User
 } from '../firebase';
-import { getDocFromServer } from 'firebase/firestore';
 import { UserProgress } from '../types';
 
 export const CHRONOS_APP_ID = 'Chronos';
@@ -104,7 +103,7 @@ export const syncEcosystemUser = async (user: User, appName: string = CHRONOS_AP
   const docRef = doc(db, 'users', user.uid);
 
   try {
-    const docSnap = await getDocFromServer(docRef).catch(() => getDoc(docRef));
+    const docSnap = await getDoc(docRef);
     const existingData = docSnap.exists() ? docSnap.data() : null;
 
     const resolvedEmail =
@@ -182,7 +181,7 @@ export const grantGrindOSXp = async ({
 
   if (!resolvedEmail || !docExists) {
     try {
-      const existingSnap = await getDocFromServer(docRef).catch(() => getDoc(docRef));
+      const existingSnap = await getDoc(docRef);
       if (existingSnap.exists()) {
         docExists = true;
         confirmedDocUid = user.uid;
@@ -253,7 +252,7 @@ export const syncChronosProgressOnLogin = async (uid: string) => {
 
   try {
     const [docSnap, localProgress] = await Promise.all([
-      getDocFromServer(progressRef).catch(() => getDoc(progressRef)),
+      getDoc(progressRef),
       Promise.resolve(readLocalProgress()),
     ]);
 

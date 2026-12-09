@@ -509,13 +509,13 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
       );
       if (compId === 'cockpit' || compId === 'cockpit-canopy' || compId === 'bubble-canopy' || compId === 'canopy' || compId === 'humpback') {
         offset = new THREE.Vector3(1.52, 0.88, 0.88);
-      } else if (compId === 'chin-rad' || compId === 'bmw801' || compId === 'merlin-engine') {
+      } else if (compId === 'chin-rad' || compId === 'bmw801' || compId === 'merlin-engine' || compId === 'ha115') {
         offset = new THREE.Vector3(1.58, 0.16, 1.50);
       } else if (compId === 'merlin' || compId === 'engine-nacelles' || compId === 'packard-merlin') {
         offset = new THREE.Vector3(1.95, 0.45, 1.48);
       } else if (compId === 'prophub' || compId === 'propellers' || compId === 'propeller' || compId === 'prop') {
         offset = new THREE.Vector3(1.68, 0.42, 2.38);
-      } else if (compId === 'elliptical-wing' || compId === 'main-wings' || compId === 'laminar-wing' || compId === 'gull-wing' || compId === 'wide-wing' || compId === 'thick-wing') {
+      } else if (compId === 'elliptical-wing' || compId === 'main-wings' || compId === 'laminar-wing' || compId === 'gull-wing' || compId === 'wide-wing' || compId === 'thick-wing' || compId === 'butterfly-flaps') {
         offset = new THREE.Vector3(1.65, 2.35, 2.25);
       } else if (compId === 'gear' || compId === 'landing-gear') {
         offset = new THREE.Vector3(1.65, 0.15, 1.75);
@@ -1278,7 +1278,9 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
               : equipment.country === 'Germany'
                 ? 'Luftwaffe Forward Airfield Station'
                 : equipment.country === 'Japan'
-                  ? 'IJNAS Naval Air Station'
+                  ? equipment.id === 'ki43-hayabusa'
+                    ? 'Imperial Japanese Army Airfield'
+                    : 'IJNAS Naval Air Station'
                   : 'RAF Wartime Airfield Station'}{' '}
             · {equipment.country}
           </p>
@@ -1405,7 +1407,9 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
                     : equipment.country === 'Germany'
                       ? 'Preparing Luftwaffe Field Airfield & Airframe'
                       : equipment.country === 'Japan'
-                        ? 'Preparing IJNAS Airfield & Airframe'
+                        ? equipment.id === 'ki43-hayabusa'
+                          ? 'Preparing JAAF Field Airfield & Airframe'
+                          : 'Preparing IJNAS Airfield & Airframe'
                         : 'Preparing RAF Airfield & Physics Airframe'}
                 </p>
                 <p className="text-sm font-semibold text-slate-200 mt-1">{equipment.name}</p>
@@ -1813,6 +1817,164 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
                 })}
               </div>
             </>
+          ) : equipment.id === 'ki43-hayabusa' ? (
+            <>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1 shrink-0">
+                  <Palette size={12} /> Documented Historical Liveries:
+                </span>
+                <span className="text-[11px] text-slate-300 leading-snug">
+                  {equipment.paintSchemes.find((s) => s.id === effectivePaintId)?.notes}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-2">
+                {equipment.paintSchemes.map((scheme) => {
+                  const active = effectivePaintId === scheme.id;
+                  const underHex =
+                    scheme.id === 'early-grey-1942'
+                      ? '#7d8570'
+                      : scheme.id === 'late-green-23rd'
+                        ? '#8c9485'
+                        : '#abb3ba';
+                  const spinHex =
+                    scheme.id === 'late-green-23rd' ? '#2e2420' : '#b2b9c0';
+                  const hasWhiteRim =
+                    scheme.id === 'late-green-23rd' || scheme.id === 'burma-64th-hinoki';
+                  return (
+                    <button
+                      key={scheme.id}
+                      type="button"
+                      onClick={() => handlePickPaintScheme(scheme)}
+                      className={cn(
+                        'p-2 rounded-lg border text-left flex items-center gap-2 cursor-pointer transition-colors',
+                        active
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-50'
+                          : 'bg-black/35 border-slate-700/80 text-slate-200 hover:border-slate-500'
+                      )}
+                    >
+                      {/* Thumbnail Livery Preview: Nakajima Ki-43-II Hayabusa Profile & Sentai Markings */}
+                      <svg
+                        viewBox="0 0 68 38"
+                        className="w-16 h-9 shrink-0 rounded border border-white/15 bg-slate-950"
+                        aria-hidden="true"
+                      >
+                        <rect width="68" height="22.5" fill={scheme.primaryHex} />
+                        {scheme.id === 'burma-50th-anabuki' && (
+                          <>
+                            <rect width="68" height="22.5" fill="#abb3ba" />
+                            <ellipse cx="14" cy="11" rx="9" ry="5.5" fill="#32422a" opacity="0.88" />
+                            <ellipse cx="34" cy="12" rx="11" ry="6" fill="#32422a" opacity="0.88" />
+                            <ellipse cx="55" cy="11" rx="9" ry="5.5" fill="#32422a" opacity="0.88" />
+                          </>
+                        )}
+                        <rect y="22.5" width="68" height="15.5" fill={underHex} />
+                        {/* Slender Ki-43-II fuselage + tall rounded aft fin + raised semi-bubble canopy + Ha-115 cowl */}
+                        <path
+                          d="M 6 22 Q 7 11 11.5 11 Q 15 11 16 18 L 28.5 18 L 32 14.2 L 40.5 14.2 L 44.5 17.5 L 58 17.8 L 60.5 21 L 58 24.5 L 44 25 L 13 24.4 L 9 28.5 L 7 28.5 L 8.2 24 Z"
+                          fill={scheme.id === 'burma-50th-anabuki' ? '#abb3ba' : scheme.primaryHex}
+                          stroke="rgba(255,255,255,0.45)"
+                          strokeWidth="0.85"
+                        />
+                        {scheme.id === 'burma-50th-anabuki' && (
+                          <>
+                            <circle cx="24" cy="19.8" r="2.2" fill="#32422a" opacity="0.85" />
+                            <circle cx="31" cy="20.4" r="2.0" fill="#32422a" opacity="0.85" />
+                            <circle cx="48" cy="20.1" r="2.6" fill="#32422a" opacity="0.85" />
+                            <circle cx="54" cy="20.5" r="2.2" fill="#32422a" opacity="0.85" />
+                          </>
+                        )}
+                        {/* Lower fuselage half */}
+                        <path
+                          d="M 13 22 L 58 22.2 L 57.5 24.4 L 44 24.8 L 13 24.2 Z"
+                          fill={underHex}
+                          opacity="0.94"
+                        />
+                        {/* Matte black nose anti-glare strip */}
+                        {(scheme.id === 'early-grey-1942' || scheme.id === 'nmf-248th-1944') && (
+                          <path d="M 44.5 17.6 L 57.5 17.9 L 57.5 19.3 L 44.5 19 Z" fill="#17191c" />
+                        )}
+                        {/* Yellow leading-edge IFF strip marker */}
+                        {scheme.id !== 'early-grey-1942' && (
+                          <rect x="42" y="22.8" width="6.5" height="1.8" fill="#eab308" />
+                        )}
+                        {/* Spinner cone */}
+                        <polygon points="58.5,18.4 64.2,21.1 58.5,23.8" fill={spinHex} />
+                        {/* Home-Defense / Burma White Fuselage Band */}
+                        {(scheme.id === 'late-green-23rd' || scheme.id === 'burma-64th-hinoki') && (
+                          <rect x="19.5" y="18.1" width="3.2" height="6.1" fill="#e5e3d6" />
+                        )}
+                        {/* Sentai Tail Markings */}
+                        {scheme.id === 'early-grey-1942' && (
+                          <>
+                            <line x1="8.2" y1="14" x2="14.5" y2="17" stroke="#b91c1c" strokeWidth="1.3" />
+                            <line x1="8.2" y1="16.8" x2="14.5" y2="19.8" stroke="#b91c1c" strokeWidth="1.3" />
+                          </>
+                        )}
+                        {scheme.id === 'late-green-23rd' && (
+                          <polyline
+                            points="13.5,13.2 8.8,15.8 13.5,18.4"
+                            fill="none"
+                            stroke="#f1efe6"
+                            strokeWidth="1.25"
+                          />
+                        )}
+                        {scheme.id === 'nmf-248th-1944' && (
+                          <>
+                            <line x1="14" y1="12.6" x2="8.8" y2="15.2" stroke="#b91c1c" strokeWidth="1.15" />
+                            <line x1="14.2" y1="14.8" x2="8.4" y2="16.9" stroke="#b91c1c" strokeWidth="1.15" />
+                            <line x1="14.4" y1="17" x2="8.2" y2="18.6" stroke="#b91c1c" strokeWidth="1.15" />
+                          </>
+                        )}
+                        {scheme.id === 'burma-64th-hinoki' && (
+                          <>
+                            <polyline
+                              points="13.6,12.5 8.4,17.7 11.2,17.7 8.4,17.7 8.4,14.9"
+                              fill="none"
+                              stroke="#f1efe6"
+                              strokeWidth="2.1"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                            <polyline
+                              points="13.6,12.5 8.4,17.7 11.2,17.7 8.4,17.7 8.4,14.9"
+                              fill="none"
+                              stroke="#b91c1c"
+                              strokeWidth="1.15"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </>
+                        )}
+                        {scheme.id === 'burma-50th-anabuki' && (
+                          <polyline
+                            points="18.2,21.5 14,19.4 11,16.4 12.6,16.1 8.4,12.2"
+                            fill="none"
+                            stroke="#f8fafc"
+                            strokeWidth="1.35"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        )}
+                        {/* Fuselage Hinomaru */}
+                        {hasWhiteRim && <circle cx="27.2" cy="21" r="2.75" fill="#e5e3d6" />}
+                        <circle
+                          cx="27.2"
+                          cy="21"
+                          r={scheme.id === 'burma-50th-anabuki' ? 1.85 : 2.3}
+                          fill="#b91c1c"
+                        />
+                      </svg>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-bold leading-tight truncate">{scheme.name}</p>
+                        <p className="text-[10px] text-amber-300/90 leading-tight mt-0.5 truncate">
+                          {scheme.theatre}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -2098,7 +2260,9 @@ export const WwiiAircraft3DViewer: React.FC<WwiiAircraft3DViewerProps> = ({
             : `${
                 equipment.country === 'Germany' && envPreset === 'overcast'
                   ? 'Overcast German Forward Airfield'
-                  : AIRFIELD_ENV_PRESETS[envPreset].label
+                  : equipment.id === 'ki43-hayabusa' && envPreset === 'overcast'
+                    ? 'Overcast JAAF Forward Airfield'
+                    : AIRFIELD_ENV_PRESETS[envPreset].label
               } · ${activeDemoDescriptor.description}`}
         </span>
         {equipment.attribution && <span className="opacity-80">{equipment.attribution}</span>}

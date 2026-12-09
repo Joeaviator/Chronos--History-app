@@ -65,6 +65,15 @@ import {
   createHurricaneSurfaceMaps,
   hurricaneLiveryIdToIndex,
 } from './hurricaneDetail';
+import {
+  Ki43LiveryUniform,
+  createKi43AirframeSkinMaterial,
+  createKi43InstrumentPanelTex,
+  createKi43PropBladeMaterial,
+  createKi43SpinnerMaterial,
+  createKi43SurfaceMaps,
+  ki43LiveryIdToIndex,
+} from './ki43Detail';
 
 export interface AircraftPhysicalSpec {
   massKg: number;
@@ -321,6 +330,20 @@ const AIRCRAFT_PHYSICAL_SPECS: Record<string, AircraftPhysicalSpec> = {
     strutStrokeUnits: 0.13,
     wingAreaFactor: 1.08,
   },
+  'ki43-hayabusa': {
+    massKg: 2590,
+    maxRpm: 2600,
+    idleRpm: 600,
+    numEngines: 1,
+    hasRetractableGear: true,
+    hasSlidingCanopy: true,
+    canopyLabel: 'Canopy',
+    engineStartOrder: [0],
+    wingspanUnits: 10.0,
+    propRadiusUnits: 1.34,
+    strutStrokeUnits: 0.13,
+    wingAreaFactor: 1.04,
+  },
 };
 
 const _tmpBox = new THREE.Box3();
@@ -490,6 +513,9 @@ interface TuneContext {
   hurricaneCodeAtlas?: THREE.Texture;
   hurricaneInstrumentTex?: THREE.Texture;
   hurricaneLiveryUniform?: HurricaneLiveryUniform;
+  ki43SurfaceMaps?: { bumpMap: THREE.Texture; roughnessMap: THREE.Texture };
+  ki43InstrumentTex?: THREE.Texture;
+  ki43LiveryUniform?: Ki43LiveryUniform;
 }
 
 function tuneMeshMaterial(mesh: THREE.Mesh, ctx: TuneContext) {
@@ -501,6 +527,7 @@ function tuneMeshMaterial(mesh: THREE.Mesh, ctx: TuneContext) {
   const isJu87 = aircraftId === 'ju87-stuka';
   const isFw190 = aircraftId === 'fw190';
   const isHurricane = aircraftId === 'hurricane';
+  const isKi43 = aircraftId === 'ki43-hayabusa';
   const isExplicitFrame =
     canonName === 'canopyframe' ||
     canonName === 'fightercanopy' ||
@@ -544,12 +571,14 @@ function tuneMeshMaterial(mesh: THREE.Mesh, ctx: TuneContext) {
       const phys = new THREE.MeshPhysicalMaterial({
         color: isAmorGlass
           ? new THREE.Color('#9bc8be')
-          : isSpitfire || isMustang || isJu87 || isFw190 || isHurricane
-            ? new THREE.Color('#d2e4ee')
-            : std.color
-              ? std.color.clone()
-              : new THREE.Color('#c8dce8'),
-        map: isSpitfire || isMustang || isJu87 || isFw190 || isHurricane ? null : std.map || null,
+          : isKi43
+            ? new THREE.Color('#a8c2d0')
+            : isSpitfire || isMustang || isJu87 || isFw190 || isHurricane
+              ? new THREE.Color('#d2e4ee')
+              : std.color
+                ? std.color.clone()
+                : new THREE.Color('#c8dce8'),
+        map: isSpitfire || isMustang || isJu87 || isFw190 || isHurricane || isKi43 ? null : std.map || null,
         roughness: isSoftwareGl ? 0.1 : 0.055,
         metalness: 0.06,
         clearcoat: isSoftwareGl ? 0.45 : 0.95,
@@ -558,9 +587,11 @@ function tuneMeshMaterial(mesh: THREE.Mesh, ctx: TuneContext) {
         transparent: true,
         opacity: isAmorGlass
           ? 0.44
-          : isSpitfire || isMustang || isJu87 || isFw190 || isHurricane
-            ? 0.34
-            : THREE.MathUtils.clamp(origOpacity < 0.9 ? origOpacity : 0.42, 0.28, 0.55),
+          : isKi43
+            ? 0.24
+            : isSpitfire || isMustang || isJu87 || isFw190 || isHurricane
+              ? 0.34
+              : THREE.MathUtils.clamp(origOpacity < 0.9 ? origOpacity : 0.42, 0.28, 0.55),
         depthWrite: false,
         envMapIntensity: 1.5,
         side: THREE.DoubleSide,
@@ -1142,6 +1173,184 @@ function tuneMeshMaterial(mesh: THREE.Mesh, ctx: TuneContext) {
         cloned.roughness = Math.max(cloned.roughness, 0.56);
         cloned.metalness = Math.min(cloned.metalness, 0.25);
         cloned.envMapIntensity = 0.65;
+      } else if (isKi43) {
+        if (canonName === 'spinner' && ctx.ki43SurfaceMaps && ctx.ki43LiveryUniform) {
+          const spinMat = createKi43SpinnerMaterial(ctx.ki43SurfaceMaps, ctx.ki43LiveryUniform);
+          disposableMats.push(spinMat);
+          cloned.dispose();
+          return spinMat;
+        }
+        if (canonName === 'propeller_blades') {
+          const propMat = createKi43PropBladeMaterial();
+          disposableMats.push(propMat);
+          cloned.dispose();
+          return propMat;
+        }
+        if (canonName === 'propeller_tips') {
+          const tipMat = new THREE.MeshStandardMaterial({
+            color: '#eab308',
+            roughness: 0.44,
+            metalness: 0.12,
+            envMapIntensity: 0.72,
+          });
+          tipMat.userData.baseOpacity = 1;
+          disposableMats.push(tipMat);
+          cloned.dispose();
+          return tipMat;
+        }
+        if (canonName === 'cockpit_instrument_face') {
+          const panelMat = new THREE.MeshStandardMaterial({
+            color: '#ffffff',
+            map: ctx.ki43InstrumentTex ?? null,
+            roughness: 0.50,
+            metalness: 0.14,
+            envMapIntensity: 0.6,
+          });
+          panelMat.userData.baseOpacity = 1;
+          disposableMats.push(panelMat);
+          cloned.dispose();
+          return panelMat;
+        }
+        if (canonName === 'exhaust_stacks') {
+          const exMat = new THREE.MeshStandardMaterial({
+            color: '#3b2920',
+            roughness: 0.42,
+            metalness: 0.78,
+            envMapIntensity: 0.96,
+          });
+          exMat.userData.baseOpacity = 1;
+          disposableMats.push(exMat);
+          cloned.dispose();
+          return exMat;
+        }
+        if (canonName === 'ha115_engine') {
+          const cylMat = new THREE.MeshStandardMaterial({
+            color: '#4c535b',
+            roughness: 0.40,
+            metalness: 0.78,
+            envMapIntensity: 0.96,
+          });
+          cylMat.userData.baseOpacity = 1;
+          disposableMats.push(cylMat);
+          cloned.dispose();
+          return cylMat;
+        }
+        if (canonName === 'ha115_crankcase') {
+          const crankMat = new THREE.MeshStandardMaterial({
+            color: '#828b94',
+            roughness: 0.34,
+            metalness: 0.82,
+            envMapIntensity: 1.05,
+          });
+          crankMat.userData.baseOpacity = 1;
+          disposableMats.push(crankMat);
+          cloned.dispose();
+          return crankMat;
+        }
+        if (/^(ha115_pushrods|ha115_harness|fuselage_ho103_guns|fuselage_oil_matrix|pitot_tube|antenna_wire)$/.test(canonName)) {
+          const gunMat = new THREE.MeshStandardMaterial({
+            color: '#22262b',
+            roughness: 0.36,
+            metalness: 0.84,
+            envMapIntensity: 0.92,
+          });
+          gunMat.userData.baseOpacity = 1;
+          disposableMats.push(gunMat);
+          cloned.dispose();
+          return gunMat;
+        }
+        if (canonName === 'ha115_baffle') {
+          const bafMat = new THREE.MeshStandardMaterial({
+            color: '#131619',
+            roughness: 0.90,
+            metalness: 0.14,
+            envMapIntensity: 0.2,
+          });
+          bafMat.userData.baseOpacity = 1;
+          disposableMats.push(bafMat);
+          cloned.dispose();
+          return bafMat;
+        }
+        if (/^(wheelwell_l|wheelwell_r|cockpit_tub_floor|cockpit_quadrant)$/.test(canonName)) {
+          const aotakeMat = new THREE.MeshStandardMaterial({
+            color: '#3a5949', // JAAF Aotake / olive interior primer
+            roughness: 0.54,
+            metalness: 0.42,
+            envMapIntensity: 0.76,
+            side: THREE.DoubleSide,
+          });
+          aotakeMat.userData.baseOpacity = 1;
+          disposableMats.push(aotakeMat);
+          cloned.dispose();
+          return aotakeMat;
+        }
+        if (canonName === 'gearl_lower' || canonName === 'gearr_lower') {
+          const oleoMat = new THREE.MeshStandardMaterial({
+            color: '#c4cdd6',
+            roughness: 0.18,
+            metalness: 0.90,
+            envMapIntensity: 1.25,
+          });
+          oleoMat.userData.baseOpacity = 1;
+          disposableMats.push(oleoMat);
+          cloned.dispose();
+          return oleoMat;
+        }
+        if (/^(gearl_upper|gearr_upper|tailstrut)$/.test(canonName)) {
+          const strutMat = new THREE.MeshStandardMaterial({
+            color: canonName === 'tailstrut' ? '#4e564d' : '#8f97a0',
+            roughness: 0.34,
+            metalness: 0.72,
+            envMapIntensity: 0.96,
+          });
+          strutMat.userData.baseOpacity = 1;
+          disposableMats.push(strutMat);
+          cloned.dispose();
+          return strutMat;
+        }
+        if (canonName === 'wheelhubl' || canonName === 'wheelhubr') {
+          const hubMat = new THREE.MeshStandardMaterial({
+            color: '#9099a2',
+            roughness: 0.34,
+            metalness: 0.74,
+            envMapIntensity: 0.96,
+          });
+          hubMat.userData.baseOpacity = 1;
+          disposableMats.push(hubMat);
+          cloned.dispose();
+          return hubMat;
+        }
+        if (canonName === 'navlight_l' || canonName === 'navlight_r') {
+          const isPort = canonName === 'navlight_l';
+          const navMat = new THREE.MeshStandardMaterial({
+            color: isPort ? '#dc2626' : '#16a34a',
+            roughness: 0.16,
+            metalness: 0.24,
+            emissive: isPort ? '#991b1b' : '#166534',
+            emissiveIntensity: 0.4,
+          });
+          navMat.userData.baseOpacity = 1;
+          disposableMats.push(navMat);
+          cloned.dispose();
+          return navMat;
+        }
+        if (/^cockpit_/.test(canonName)) {
+          cloned.roughness = 0.66;
+          cloned.metalness = 0.24;
+          cloned.envMapIntensity = 0.54;
+        } else if (!isTire && ctx.ki43SurfaceMaps && ctx.ki43LiveryUniform) {
+          const doubleSided = /canopy|frame|geardoor|flap|aileron|rudder|cowl_flaps/.test(canonName);
+          const kiSkin = createKi43AirframeSkinMaterial(
+            orig,
+            ctx.ki43SurfaceMaps,
+            ctx.ki43LiveryUniform,
+            isSoftwareGl,
+            doubleSided
+          );
+          disposableMats.push(kiSkin);
+          cloned.dispose();
+          return kiSkin;
+        }
       } else {
         cloned.roughness = Math.max(cloned.roughness, 0.56);
         cloned.metalness = Math.min(cloned.metalness, 0.28);
@@ -1294,6 +1503,15 @@ export function buildAircraftMechanicalRig(
     id === 'hurricane' ? { value: 0 } : undefined;
   let hurricaneVokesFilterGroup: THREE.Group | undefined;
 
+  const ki43SurfaceMaps = id === 'ki43-hayabusa' ? createKi43SurfaceMaps() : undefined;
+  const ki43InstrumentTex = id === 'ki43-hayabusa' ? createKi43InstrumentPanelTex() : undefined;
+  if (ki43SurfaceMaps) {
+    disposableTex.push(ki43SurfaceMaps.bumpMap, ki43SurfaceMaps.roughnessMap);
+  }
+  if (ki43InstrumentTex) disposableTex.push(ki43InstrumentTex);
+  const ki43LiveryUniform: Ki43LiveryUniform | undefined =
+    id === 'ki43-hayabusa' ? { value: 0 } : undefined;
+
   const tuneCtx: TuneContext = {
     aircraftId: id,
     isSoftwareGl,
@@ -1322,6 +1540,9 @@ export function buildAircraftMechanicalRig(
     hurricaneCodeAtlas,
     hurricaneInstrumentTex,
     hurricaneLiveryUniform,
+    ki43SurfaceMaps,
+    ki43InstrumentTex,
+    ki43LiveryUniform,
   };
 
   const allMeshes: THREE.Mesh[] = [];
@@ -1648,6 +1869,15 @@ export function buildAircraftMechanicalRig(
           1
         )
       );
+    }
+  } else if (id === 'ki43-hayabusa') {
+    const spinner = entries.find((e) => e.lowerName === 'spinner');
+    const blades = entries.find((e) => e.lowerName === 'propeller_blades');
+    const tips = entries.find((e) => e.lowerName === 'propeller_tips');
+    if (spinner) {
+      const parts = [spinner, ...(blades ? [blades] : []), ...(tips ? [tips] : [])];
+      const hubPos = new THREE.Vector3(0, 0, 3.76);
+      propellers.push(createPropRigFromEntries(hubPos, parts, spec.propRadiusUnits, 1));
     }
   }
 
@@ -2087,6 +2317,33 @@ export function buildAircraftMechanicalRig(
         unscaledCenterLocal: new THREE.Vector3(tc.x, tb.min.y + 0.08, tc.z),
       });
     }
+  } else if (id === 'ki43-hayabusa') {
+    // Ki-43-II main undercarriage retracts INWARD into recessed wing wells; tailwheel stays FIXED!
+    for (const side of ['left', 'right'] as const) {
+      const tag = side === 'left' ? 'l' : 'r';
+      const upper = entries.filter((e) => e.lowerName === `gear${tag}_upper` || e.lowerName === `geardoor${tag}`);
+      const lower = entries.filter((e) => e.lowerName === `gear${tag}_lower`);
+      const wheels = entries.filter((e) => e.lowerName === `wheel${tag}` || e.lowerName === `wheelhub${tag}`);
+      const pivot = new THREE.Vector3(side === 'left' ? 1.60 : -1.60, -0.22, 1.78);
+      registerGearSide(
+        side,
+        pivot,
+        'z',
+        side === 'left' ? -1.44 : 1.44, // Folds inward toward centerline!
+        0,
+        upper,
+        lower,
+        wheels,
+        'x',
+        1
+      );
+    }
+    const tailWheel = entries.filter((e) => e.lowerName === 'tailwheel');
+    const tailStrut = entries.filter((e) => e.lowerName === 'tailstrut');
+    if (tailWheel.length) {
+      // Historically fixed non-retractable Ki-43-II tailwheel (folded=0, deployed=0)
+      registerGearSide('tail', new THREE.Vector3(0, -0.02, -3.34), 'x', 0, 0, [], tailStrut, tailWheel, 'x', 1);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -2220,7 +2477,12 @@ export function buildAircraftMechanicalRig(
 
   addControlMatches((n) => n.includes('aileron') && !n.includes('tab') && !n.includes('linkage'), 'aileron');
   addControlMatches(
-    (n) => (n.includes('flap') || n.includes('volet')) && !n.includes('cool') && !n.includes('indicator') && !(id === 'hurricane' && n === 'flap'),
+    (n) =>
+      (n.includes('flap') || n.includes('volet')) &&
+      !n.includes('cool') &&
+      !n.includes('indicator') &&
+      !(id === 'hurricane' && n === 'flap') &&
+      !(id === 'ki43-hayabusa' && n !== 'flapl' && n !== 'flapr'),
     'flap'
   );
   addControlMatches((n) => (n.includes('elevator') || n === 'profondeur') && !n.includes('tab') && !n.includes('rod'), 'elevator');
@@ -2298,6 +2560,15 @@ export function buildAircraftMechanicalRig(
       const g = makePivot(p, modelRoot);
       attachEntries(hood, g);
       canopy.slideGroups.push({ group: g, restPos: p.clone(), travelZ: -0.48 });
+    }
+  } else if (id === 'ki43-hayabusa') {
+    const hood = entries.filter((e) => e.lowerName === 'canopy_frame' || e.lowerName === 'canopy_glass');
+    if (hood.length) {
+      const p = new THREE.Vector3();
+      unionBox(hood).getCenter(p);
+      const g = makePivot(p, modelRoot);
+      attachEntries(hood, g);
+      canopy.slideGroups.push({ group: g, restPos: p.clone(), travelZ: -0.46 });
     }
   } else if (id === 'bf109') {
     const hood = entries.filter((e) => e.lowerName === 'canopy_g10' || e.lowerName === 'canopyglass_g10');
@@ -2542,6 +2813,10 @@ export function buildAircraftMechanicalRig(
       if (hurricaneVokesFilterGroup) {
         hurricaneVokesFilterGroup.visible = schemeId === 'daf-trop-1941';
       }
+      return;
+    }
+    if (id === 'ki43-hayabusa' && ki43LiveryUniform) {
+      ki43LiveryUniform.value = ki43LiveryIdToIndex(schemeId);
       return;
     }
     if (id !== 'spitfire' || !origSpitfireSkinTex || tuneCtx.spitfireSkinMaterials.length === 0) return;

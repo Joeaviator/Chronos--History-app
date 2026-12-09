@@ -15,7 +15,7 @@ import {
   User
 } from 'firebase/auth';
 import {
-  initializeFirestore,
+  getFirestore,
   doc,
   getDoc,
   setDoc,
@@ -37,13 +37,7 @@ import {
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
-export const db = initializeFirestore(
-  app,
-  {
-    experimentalForceLongPolling: true,
-  },
-  firebaseConfig.firestoreDatabaseId
-);
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
 // Explicitly persist Passport/Firebase Auth session across page refreshes
@@ -111,9 +105,15 @@ async function testConnection() {
     await getDocFromServer(doc(db, 'test', 'connection'));
     console.log('Firebase connection successful.');
   } catch (error) {
-    if (error instanceof Error) {
-      if (error.message.includes('the client is offline')) {
-        console.error('Firebase Connection Error: The client is offline. Verify Project ID, API Key, and Firestore Database ID.');
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      try {
+        await getDocFromServer(doc(db, 'test', 'connection'));
+        console.log('Firebase connection successful.');
+      } catch (retryError) {
+        if (retryError instanceof Error && retryError.message.includes('the client is offline')) {
+          console.error('Firebase Connection Error: The client is offline. Verify Project ID, API Key, and Firestore Database ID.');
+        }
       }
     }
   }
