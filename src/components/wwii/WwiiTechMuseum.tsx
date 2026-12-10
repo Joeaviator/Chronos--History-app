@@ -31,6 +31,7 @@ import { TigerDiagramSvg, TigerZoneId } from './TigerDiagramSvg';
 import { T34DiagramSvg, T34ZoneId } from './T34DiagramSvg';
 import { ShermanDiagramSvg, ShermanZoneId } from './ShermanDiagramSvg';
 import { ChurchillDiagramSvg, ChurchillZoneId } from './ChurchillDiagramSvg';
+import { ChihaDiagramSvg, ChihaZoneId } from './ChihaDiagramSvg';
 
 const LazyTech3DViewer = lazy(() =>
   import('./WwiiTech3DViewer').then((m) => ({ default: m.WwiiTech3DViewer }))
@@ -49,6 +50,9 @@ const LazyShermanViewer = lazy(() =>
 );
 const LazyChurchillViewer = lazy(() =>
   import('./WwiiChurchillViewer').then((m) => ({ default: m.WwiiChurchillViewer }))
+);
+const LazyChihaViewer = lazy(() =>
+  import('./WwiiChihaViewer').then((m) => ({ default: m.WwiiChihaViewer }))
 );
 
 const TIGER_COMP_TO_ZONE: Record<string, TigerZoneId> = {
@@ -93,6 +97,18 @@ const CHURCHILL_COMP_TO_ZONE: Record<string, ChurchillZoneId> = {
   'churchill-tracks': 'tracks',
   'churchill-engine': 'engine-deck',
   'churchill-hull': 'hull-doors',
+};
+
+const CHIHA_COMP_TO_ZONE: Record<string, ChihaZoneId> = {
+  'chiha-hull': 'chiha-hull',
+  'chiha-glacis': 'chiha-glacis',
+  'chiha-turret': 'chiha-turret',
+  'chiha-57mm': 'chiha-57mm',
+  'chiha-cupola': 'chiha-cupola',
+  'chiha-suspension': 'chiha-suspension',
+  'chiha-wheels': 'chiha-wheels',
+  'chiha-tracks': 'chiha-tracks',
+  'chiha-engine': 'chiha-engine',
 };
 
 interface WwiiTechMuseumProps {
@@ -557,6 +573,16 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                   focusRequestTick={focusRequestTick}
                   isDarkTheme={isDark}
                 />
+              ) : activeItem.id === 'type-97-chiha' ? (
+                <LazyChihaViewer
+                  equipment={activeItem}
+                  selectedComponentId={selectedComponentId}
+                  onSelectComponent={handleSelectComponent}
+                  activePaintScheme={activePaint}
+                  onSelectPaintScheme={setActivePaint}
+                  focusRequestTick={focusRequestTick}
+                  isDarkTheme={isDark}
+                />
               ) : (
                 <LazyTech3DViewer
                   equipment={activeItem}
@@ -585,7 +611,8 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                       : activeItem.id === 'tiger-i' ||
                           activeItem.id === 't34' ||
                           activeItem.id === 'm4-sherman' ||
-                          activeItem.id === 'churchill-tank'
+                          activeItem.id === 'churchill-tank' ||
+                          activeItem.id === 'type-97-chiha'
                         ? 'Armour Component Explorer & Orthographic Blueprint'
                         : 'Inspect Assemblies & Sub-Systems'}
                   </h3>
@@ -593,7 +620,8 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                     activeItem.id === 'tiger-i' ||
                     activeItem.id === 't34' ||
                     activeItem.id === 'm4-sherman' ||
-                    activeItem.id === 'churchill-tank') && (
+                    activeItem.id === 'churchill-tank' ||
+                    activeItem.id === 'type-97-chiha') && (
                     <p className="text-xs opacity-70 mt-0.5">
                       Select any assembly below or click directly on the 3D model to highlight it, focus a close-up, and inspect its technical schematic.
                     </p>
@@ -604,7 +632,8 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                     activeItem.id === 'tiger-i' ||
                     activeItem.id === 't34' ||
                     activeItem.id === 'm4-sherman' ||
-                    activeItem.id === 'churchill-tank') &&
+                    activeItem.id === 'churchill-tank' ||
+                    activeItem.id === 'type-97-chiha') &&
                     selectedComponentId && (
                       <button
                         type="button"
@@ -637,7 +666,8 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                     activeItem.id === 'tiger-i' ||
                     activeItem.id === 't34' ||
                     activeItem.id === 'm4-sherman' ||
-                    activeItem.id === 'churchill-tank';
+                    activeItem.id === 'churchill-tank' ||
+                    activeItem.id === 'type-97-chiha';
                   const isHighlighted = isInteractiveModel
                     ? selectedComponentId === comp.id
                     : activeComponent?.id === comp.id;
@@ -664,7 +694,8 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                 activeItem.id === 'tiger-i' ||
                 activeItem.id === 't34' ||
                 activeItem.id === 'm4-sherman' ||
-                activeItem.id === 'churchill-tank' ? (
+                activeItem.id === 'churchill-tank' ||
+                activeItem.id === 'type-97-chiha' ? (
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start pt-1">
                     <div className="lg:col-span-6 p-4 rounded-xl bg-black/35 border border-white/10 space-y-3">
                       <div className="flex flex-wrap items-start justify-between gap-2">
