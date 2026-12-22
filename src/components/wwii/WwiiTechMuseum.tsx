@@ -34,6 +34,7 @@ import { ChurchillDiagramSvg, ChurchillZoneId } from './ChurchillDiagramSvg';
 import { ChihaDiagramSvg, ChihaZoneId } from './ChihaDiagramSvg';
 import { Is2DiagramSvg, Is2ZoneId } from './Is2DiagramSvg';
 import { PantherDiagramSvg, PantherZoneId } from './PantherDiagramSvg';
+import { Panzer4DiagramSvg, Panzer4ZoneId } from './Panzer4DiagramSvg';
 
 const LazyTech3DViewer = lazy(() =>
   import('./WwiiTech3DViewer').then((m) => ({ default: m.WwiiTech3DViewer }))
@@ -61,6 +62,9 @@ const LazyIs2Viewer = lazy(() =>
 );
 const LazyPantherViewer = lazy(() =>
   import('./WwiiPantherViewer').then((m) => ({ default: m.WwiiPantherViewer }))
+);
+const LazyPanzer4Viewer = lazy(() =>
+  import('./WwiiPanzer4Viewer').then((m) => ({ default: m.WwiiPanzer4Viewer }))
 );
 
 const TIGER_COMP_TO_ZONE: Record<string, TigerZoneId> = {
@@ -139,6 +143,17 @@ const PANTHER_COMP_TO_ZONE: Record<string, PantherZoneId> = {
   'panther-wheels': 'panther-wheels',
   'panther-tracks': 'panther-tracks',
   'panther-engine': 'panther-engine',
+};
+
+const PANZER4_COMP_TO_ZONE: Record<string, Panzer4ZoneId> = {
+  'pz4-kwk40': 'pz4-kwk40',
+  'pz4-turret': 'pz4-turret',
+  'pz4-cupola': 'pz4-cupola',
+  'pz4-glacis': 'pz4-glacis',
+  'pz4-wheels': 'pz4-wheels',
+  'pz4-tracks': 'pz4-tracks',
+  'pz4-engine': 'pz4-engine',
+  'pz4-schurzen': 'pz4-schurzen',
 };
 
 interface WwiiTechMuseumProps {
@@ -633,6 +648,16 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                   focusRequestTick={focusRequestTick}
                   isDarkTheme={isDark}
                 />
+              ) : activeItem.id === 'panzer-iv' ? (
+                <LazyPanzer4Viewer
+                  equipment={activeItem}
+                  selectedComponentId={selectedComponentId}
+                  onSelectComponent={handleSelectComponent}
+                  activePaintScheme={activePaint}
+                  onSelectPaintScheme={setActivePaint}
+                  focusRequestTick={focusRequestTick}
+                  isDarkTheme={isDark}
+                />
               ) : (
                 <LazyTech3DViewer
                   equipment={activeItem}
@@ -664,7 +689,8 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                           activeItem.id === 'churchill-tank' ||
                           activeItem.id === 'type-97-chiha' ||
                           activeItem.id === 'is-2' ||
-                          activeItem.id === 'panther'
+                          activeItem.id === 'panther' ||
+                          activeItem.id === 'panzer-iv'
                         ? 'Armour Component Explorer & Orthographic Blueprint'
                         : 'Inspect Assemblies & Sub-Systems'}
                   </h3>
@@ -675,7 +701,8 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                     activeItem.id === 'churchill-tank' ||
                     activeItem.id === 'type-97-chiha' ||
                     activeItem.id === 'is-2' ||
-                    activeItem.id === 'panther') && (
+                    activeItem.id === 'panther' ||
+                    activeItem.id === 'panzer-iv') && (
                     <p className="text-xs opacity-70 mt-0.5">
                       Select any assembly below or click directly on the 3D model to highlight it, focus a close-up, and inspect its technical schematic.
                     </p>
@@ -689,7 +716,8 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                     activeItem.id === 'churchill-tank' ||
                     activeItem.id === 'type-97-chiha' ||
                     activeItem.id === 'is-2' ||
-                    activeItem.id === 'panther') &&
+                    activeItem.id === 'panther' ||
+                    activeItem.id === 'panzer-iv') &&
                     selectedComponentId && (
                       <button
                         type="button"
@@ -725,7 +753,8 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                     activeItem.id === 'churchill-tank' ||
                     activeItem.id === 'type-97-chiha' ||
                     activeItem.id === 'is-2' ||
-                    activeItem.id === 'panther';
+                    activeItem.id === 'panther' ||
+                    activeItem.id === 'panzer-iv';
                   const isHighlighted = isInteractiveModel
                     ? selectedComponentId === comp.id
                     : activeComponent?.id === comp.id;
@@ -755,7 +784,8 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                 activeItem.id === 'churchill-tank' ||
                 activeItem.id === 'type-97-chiha' ||
                 activeItem.id === 'is-2' ||
-                activeItem.id === 'panther' ? (
+                activeItem.id === 'panther' ||
+                activeItem.id === 'panzer-iv' ? (
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start pt-1">
                     <div className="lg:col-span-6 p-4 rounded-xl bg-black/35 border border-white/10 space-y-3">
                       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -859,6 +889,17 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                           activeZone={PANTHER_COMP_TO_ZONE[activeComponent.id]}
                           onSelectZone={(zone) => {
                             const matchedId = Object.entries(PANTHER_COMP_TO_ZONE).find(
+                              ([, z]) => z === zone
+                            )?.[0];
+                            if (matchedId) handleSelectComponent(matchedId, true);
+                          }}
+                        />
+                      ) : activeItem.id === 'panzer-iv' ? (
+                        <Panzer4DiagramSvg
+                          equipment={activeItem}
+                          activeZone={PANZER4_COMP_TO_ZONE[activeComponent.id]}
+                          onSelectZone={(zone) => {
+                            const matchedId = Object.entries(PANZER4_COMP_TO_ZONE).find(
                               ([, z]) => z === zone
                             )?.[0];
                             if (matchedId) handleSelectComponent(matchedId, true);

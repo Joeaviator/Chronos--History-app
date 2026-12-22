@@ -35,11 +35,120 @@ import { cn } from '../../lib/utils';
 import { grantGrindOSXp } from '../../services/ecosystemService';
 import { createProceduralTextures } from './colosseumTextures';
 import { buildAncientRomanContext } from './romanContext';
+import { buildTajMahalComplex } from './tajMahalBuilder';
 
 export type MonumentId = 'colosseum' | 'aqueduct' | 'tajmahal';
 type LightingMode = 'noon' | 'torchlight';
+export type TajLightingMood = 'morning' | 'daylight' | 'golden' | 'sunset' | 'night';
 type SplitStyle = 'axial' | 'strata';
 type NavMode = 'orbit' | 'walk' | 'tour';
+
+const TAJ_MOOD_SETTINGS: Record<
+  TajLightingMood,
+  {
+    label: string;
+    horizon: string;
+    mid: string;
+    zenith: string;
+    sunPos: [number, number, number];
+    sunColor: string;
+    sunIntensity: number;
+    hemiSky: string;
+    hemiGround: string;
+    hemiIntensity: number;
+    rimColor: string;
+    rimIntensity: number;
+    poolDeep: string;
+    nightFactor: number;
+    rippleStrength: number;
+  }
+> = {
+  morning: {
+    label: 'Morning',
+    horizon: '#ecd9cc',
+    mid: '#b2cde2',
+    zenith: '#4c76a3',
+    sunPos: [-64, 34, 42],
+    sunColor: '#ffdfc2',
+    sunIntensity: 2.05,
+    hemiSky: '#dceaf7',
+    hemiGround: '#8d7b6b',
+    hemiIntensity: 1.15,
+    rimColor: '#a6c8e8',
+    rimIntensity: 0.62,
+    poolDeep: '#2e3932',
+    nightFactor: 0.0,
+    rippleStrength: 0.72,
+  },
+  daylight: {
+    label: 'Daylight',
+    horizon: '#dce4ea',
+    mid: '#7fb0dc',
+    zenith: '#2c649e',
+    sunPos: [56, 78, 52],
+    sunColor: '#fff6e4',
+    sunIntensity: 2.45,
+    hemiSky: '#d4e8ff',
+    hemiGround: '#7a6c52',
+    hemiIntensity: 1.12,
+    rimColor: '#90c2f0',
+    rimIntensity: 0.55,
+    poolDeep: '#263326',
+    nightFactor: 0.0,
+    rippleStrength: 0.95,
+  },
+  golden: {
+    label: 'Golden',
+    horizon: '#ecc69c',
+    mid: '#a6a8b9',
+    zenith: '#3b5882',
+    sunPos: [76, 28, 38],
+    sunColor: '#ffcf92',
+    sunIntensity: 2.4,
+    hemiSky: '#ebd4be',
+    hemiGround: '#7c5d41',
+    hemiIntensity: 0.96,
+    rimColor: '#8ba8cc',
+    rimIntensity: 0.52,
+    poolDeep: '#2e3123',
+    nightFactor: 0.08,
+    rippleStrength: 0.85,
+  },
+  sunset: {
+    label: 'Sunset',
+    horizon: '#df9974',
+    mid: '#877691',
+    zenith: '#29355a',
+    sunPos: [-82, 16, 24],
+    sunColor: '#ffab75',
+    sunIntensity: 1.95,
+    hemiSky: '#d9b1a3',
+    hemiGround: '#634334',
+    hemiIntensity: 0.82,
+    rimColor: '#7a7fa6',
+    rimIntensity: 0.5,
+    poolDeep: '#29272a',
+    nightFactor: 0.25,
+    rippleStrength: 0.78,
+  },
+  night: {
+    label: 'Moon',
+    horizon: '#1e273a',
+    mid: '#141e33',
+    zenith: '#070c18',
+    sunPos: [-42, 62, 48],
+    sunColor: '#cbd9ef',
+    sunIntensity: 1.05,
+    hemiSky: '#586d91',
+    hemiGround: '#1c1d24',
+    hemiIntensity: 0.65,
+    rimColor: '#6d88b5',
+    rimIntensity: 0.45,
+    poolDeep: '#0d151b',
+    nightFactor: 0.92,
+    rippleStrength: 0.62,
+  },
+};
 
 interface PartMetadata {
   id: string;
@@ -331,133 +440,136 @@ const MONUMENT_CONFIG: Record<
     },
   },
   tajmahal: {
-    title: 'Taj Mahal Mausoleum Cutaway',
-    subtitle: '1648 CE · Sculpted Makrana Marble Double Dome, Lotus Finial & Rippling Charbagh Pool',
+    title: 'Taj Mahal & Charbagh Complex',
+    subtitle: '1648 CE · Proportioned Makrana Marble Mausoleum, Pietra Dura Inlay, Planar Reflecting Pool & Yamuna River',
     era: 'Mughal India',
     presets: [
-      { id: 'overview', label: 'Charbagh Vista', position: [19, 11.5, 27], target: [0, 4.8, 1] },
-      { id: 'split', label: 'Double-Dome Split', position: [21, 9.5, 4.5], target: [0, 5.2, 0] },
-      { id: 'sanctum', label: 'Inner Cenotaphs', position: [9, 6.2, 11], target: [0, 3.1, 0] },
-      { id: 'gardens', label: 'Reflecting Pool', position: [0, 4.5, 28], target: [0, 4.8, 0] },
+      { id: 'overview', label: 'Establishing Vista', position: [0, 5.4, 86], target: [0, 11.8, 0] },
+      { id: 'pool', label: 'Reflecting Pool', position: [0, 2.3, 69], target: [0, 10.5, 0] },
+      { id: 'elevated', label: 'Charbagh Overview', position: [38, 28, 86], target: [0, 10.5, 16] },
+      { id: 'pishtaq', label: 'Pishtaq & Inlay', position: [0.8, 12.2, 26.5], target: [0, 12.5, 13.5] },
+      { id: 'dome', label: 'Dome & Chhatris', position: [21, 27.5, 22], target: [0, 24.5, 0] },
+      { id: 'minaret', label: 'Minaret Study', position: [-34, 15.5, 36], target: [-22, 15.5, 22] },
+      { id: 'split', label: 'Double-Dome Split', position: [44, 19.5, 11], target: [0, 13.5, 0] },
     ],
     walkPortals: [
       {
         id: 'garden-walk',
-        label: '1. Charbagh Gardens',
-        position: [2.2, 1.4, 23.5],
-        lookAt: [0, 5.2, 0],
+        label: '1. Charbagh Promenade',
+        position: [6.8, 2.1, 76],
+        lookAt: [0, 13.5, 0],
         partId: 'gardens',
-        maxCutaway: 0.08,
+        maxCutaway: 0.06,
+      },
+      {
+        id: 'pool-edge',
+        label: '2. Reflecting Pool Curb',
+        position: [2.7, 1.45, 58],
+        lookAt: [0, 12.0, 0],
+        partId: 'gardens',
+        maxCutaway: 0.06,
       },
       {
         id: 'plinth-steps',
-        label: '2. Marble Plinth Portal',
-        position: [0.0, 2.75, 10.6],
-        lookAt: [0, 4.6, 0],
+        label: '3. Marble Plinth Portal',
+        position: [0.0, 7.6, 26.0],
+        lookAt: [0, 13.5, 0],
         partId: 'pishtaq',
-        maxCutaway: 0.1,
+        maxCutaway: 0.08,
       },
       {
         id: 'sanctum-interior',
-        label: '3. Inside Cenotaph Sanctum',
-        position: [1.6, 3.05, 3.1],
-        lookAt: [0, 2.7, -0.4],
+        label: '4. Inside Cenotaph Sanctum',
+        position: [3.2, 7.4, 6.2],
+        lookAt: [0, 6.6, -0.6],
         partId: 'sanctum',
         minCutaway: 0.45,
       },
       {
-        id: 'dome-cross-section',
-        label: '4. Double-Dome Balcony',
-        position: [10.8, 8.6, 2.2],
-        lookAt: [0, 9.2, 0],
-        partId: 'dome',
-        minCutaway: 0.72,
-      },
-      {
         id: 'minaret-view',
-        label: '5. Corner Minaret Deck',
-        position: [-6.4, 2.95, 7.8],
-        lookAt: [0, 6.4, 0],
+        label: '5. Corner Minaret Terrace',
+        position: [-14.5, 7.6, 21.5],
+        lookAt: [-22, 15.5, 22],
         partId: 'minarets',
       },
     ],
     tourStops: [
       {
         id: 'charbagh',
-        title: 'Charbagh Gardens & Rippling Pool',
-        caption: 'Gliding above emerald lawns, wind-swaying cypress trees, and shimmering Yamuna reflecting water.',
+        title: 'Charbagh Vista & Planar Pool',
+        caption: 'Looking down the symmetrical red sandstone avenue past bronze fountains and real-time marble reflections.',
         partId: 'gardens',
         tStart: 0.0,
         cutaway: 0,
       },
       {
         id: 'pishtaq',
-        title: 'Pointed Pishtaq Portal & Red Sandstone',
-        caption: 'Crossing the beveled Agra sandstone terrace and passing straight into the towering Pishtaq arch.',
+        title: 'Calligraphic Pishtaq & Pietra Dura',
+        caption: 'Approaching the towering marble arch framed in black jasper script, floral inlays, and pierced jali screens.',
         partId: 'pishtaq',
-        tStart: 0.2,
+        tStart: 0.22,
         cutaway: 0,
       },
       {
         id: 'sanctum',
-        title: 'Octagonal Jali Screen & Twin Cenotaphs',
-        caption: 'Inside the luminous chamber beneath a gently swaying bronze lantern and carved marble screens.',
+        title: 'Octagonal Jali Screen & Cenotaphs',
+        caption: 'Revealing the luminous inner sanctuary beneath a gently swaying bronze lantern.',
         partId: 'sanctum',
-        tStart: 0.42,
-        cutaway: 0.45,
+        tStart: 0.45,
+        cutaway: 0.52,
       },
       {
         id: 'doubledome',
-        title: 'Double-Shell Onion Dome Reveal',
-        caption: 'Marble halves cleave smoothly apart to reveal the structural inner brick dome and gilded lotus spire.',
+        title: 'Double-Shell Amrud Onion Dome',
+        caption: 'Splitting the Makrana marble shell open to reveal the structural brick vault and gilded lotus kalash.',
         partId: 'dome',
-        tStart: 0.65,
-        cutaway: 0.8,
+        tStart: 0.68,
+        cutaway: 0.82,
       },
       {
         id: 'minarets',
-        title: 'Four Outward-Leaning Minarets',
-        caption: 'Rising past sculpted octagonal marble minarets built with a subtle outward seismic tilt.',
+        title: 'Detached Outward-Leaning Minarets',
+        caption: 'Orbiting the three-tiered corner minarets, flanking Mosque & Jawab, and the Yamuna River.',
         partId: 'minarets',
-        tStart: 0.85,
-        cutaway: 0.15,
+        tStart: 0.86,
+        cutaway: 0.1,
       },
     ],
     parts: {
       pishtaq: {
         id: 'pishtaq',
-        name: 'Beveled Pishtaq Arches & Sandstone Terrace',
+        name: 'Pishtaq Portal, Calligraphy & Pietra Dura',
         era: '1648 CE',
-        summary: 'Monumental pointed Mughal iwan archways, flanking double-tier niches, and chamfered corners sit on beveled Sikri sandstone.',
-        engineeringNote: 'Walk straight through the open South Pishtaq archway or drag the Split slider to open the monument.',
+        summary: 'Monumental four-centered Mughal iwan framed by inlaid black jasper calligraphy bands, carnelian floral spandrels, and recessed pierced jali lattice windows.',
+        engineeringNote: 'Real ratio preserved: mausoleum (56.6 m) occupies ~59% of the wide marble chabutra (95.4 m).',
       },
       dome: {
         id: 'dome',
-        name: 'Double-Shell Onion Dome & Lotus Kalash',
+        name: 'Bulbous Amrud Onion Dome & Lotus Kalash',
         era: 'Makrana Marble',
-        summary: 'A sculpted 56-segment marble onion dome topped by carved lotus petals and gilded kalash conceals an inner brick vault.',
-        engineeringNote: 'Drag Monument Split past 50% to separate both halves cleanly and inspect the double-shell engineering.',
+        summary: 'Tall inlaid cylindrical drum supporting a generously swelling double-shell marble onion dome crowned with an inverted lotus collar and gilded kalash finial.',
+        engineeringNote: 'Drag Double-Dome Split past 50% to separate both halves and reveal the inner brick dome.',
       },
       minarets: {
         id: 'minarets',
-        name: 'Four Outward-Leaning Minarets',
+        name: 'Four Detached Outward-Leaning Minarets',
         era: 'Seismic Design',
-        summary: 'Four slender three-tiered marble towers with carved chhatri cupolas rise from the corners of the raised marble plinth.',
-        engineeringNote: 'Each minaret leans ~2° outward deliberately so an earthquake collapse falls away from the mausoleum.',
+        summary: 'Three-tier tapered cylindrical marble towers spaced at the far corners of the chabutra with dark ashlar ring courses, corbeled balconies, and chhatri cupolas.',
+        engineeringNote: 'Each minaret leans ~2° outward so any seismic collapse falls away from the mausoleum.',
       },
       sanctum: {
         id: 'sanctum',
-        name: 'Jali Screen & Sculpted Cenotaphs',
+        name: 'Octagonal Jali Screen & Twin Cenotaphs',
         era: 'Pietra Dura',
-        summary: 'Carved octagonal marble latticework surrounds sculpted lathe-profile cenotaphs beneath a swaying bronze sanctuary lamp.',
-        engineeringNote: 'Open Monument Split or choose Walk Portal #3 to stand inside the central sanctuary.',
+        summary: 'Carved marble latticework surrounds the twin cenotaphs of Mumtaz Mahal and Shah Jahan beneath a gently swaying bronze sanctuary lantern.',
+        engineeringNote: 'Use the Double-Dome Split slider or Walk Portal #4 to step inside the sanctuary.',
       },
       gardens: {
         id: 'gardens',
-        name: 'Charbagh Gardens & Shimmering Pool',
+        name: 'Charbagh Gardens, Pool & Yamuna River',
         era: 'Paradise Symmetry',
-        summary: 'Four-part Persian garden geometry with earth soil beds, grass turf, swaying cypresses, and rippling reflecting water.',
-        engineeringNote: 'Use the Charbagh Gardens walk portal or 3D Virtual Tour to glide down the central water axis.',
+        summary: 'Symmetrical red sandstone walkways, geometric lawn borders, varied swaying cypresses, real-time reflecting pool with bronze spouts, Mosque & Jawab, and the Yamuna River behind.',
+        engineeringNote: 'Switch between Morning, Daylight, Golden, Sunset, and Moon moods to see the Makrana marble shift naturally.',
       },
     },
   },
@@ -491,6 +603,7 @@ export const Colosseum3DViewer: React.FC<{
   const [lightingMode, setLightingMode] = useState<LightingMode>(
     theme === 'ancient' ? 'torchlight' : 'noon'
   );
+  const [tajMood, setTajMood] = useState<TajLightingMood>('daylight');
   const [autoRotate, setAutoRotate] = useState<boolean>(true);
   const [selectedPart, setSelectedPart] = useState<PartMetadata>(
     MONUMENT_CONFIG.colosseum.parts.arcade
@@ -516,6 +629,7 @@ export const Colosseum3DViewer: React.FC<{
     liftsDeployed,
     aqueductSlope,
     lightingMode,
+    tajMood,
     autoRotate,
   });
 
@@ -530,6 +644,7 @@ export const Colosseum3DViewer: React.FC<{
       liftsDeployed,
       aqueductSlope,
       lightingMode,
+      tajMood,
       autoRotate,
     };
   }, [
@@ -542,6 +657,7 @@ export const Colosseum3DViewer: React.FC<{
     liftsDeployed,
     aqueductSlope,
     lightingMode,
+    tajMood,
     autoRotate,
   ]);
 
@@ -738,7 +854,8 @@ export const Colosseum3DViewer: React.FC<{
       const defaultPortal = cfg.walkPortals[0];
       setWalkLookTarget(defaultPortal.position, defaultPortal.lookAt, true);
       if (next === 'tajmahal') {
-        setCutaway(0.28);
+        setCutaway(0);
+        setAutoRotate(false);
       } else if (next === 'colosseum') {
         setCutaway(0.18);
       } else {
@@ -939,7 +1056,7 @@ export const Colosseum3DViewer: React.FC<{
     roomEnv.dispose();
     pmremGenerator.dispose();
 
-    const camera = new THREE.PerspectiveCamera(48, width / height, 0.22, 340);
+    const camera = new THREE.PerspectiveCamera(48, width / height, 0.25, 560);
     camera.position.set(25, 14, 24);
     camera.rotation.order = 'YXZ';
 
@@ -2189,404 +2306,15 @@ export const Colosseum3DViewer: React.FC<{
     tagPart(aqSpecusGroup, 'specus');
 
     // =========================================================
-    // MONUMENT 3: SCULPTED TAJ MAHAL MAUSOLEUM (ANTI-BLOCKY EDITION)
+    // MONUMENT 3: MONUMENTAL TAJ MAHAL, CHARBAGH & YAMUNA COMPLEX
     // =========================================================
-    const tajGroup = new THREE.Group();
-    tajGroup.visible = false;
+    const tajRig = buildTajMahalComplex(
+      renderer.capabilities.getMaxAnisotropy(),
+      isSoftwareGl,
+      tagPart
+    );
+    const tajGroup = tajRig.root;
     scene.add(tajGroup);
-
-    const tajNorth = new THREE.Group();
-    const tajSouth = new THREE.Group();
-    const tajSanctumGroup = new THREE.Group();
-    const tajMinaretsGroup = new THREE.Group();
-    const tajGardensGroup = new THREE.Group();
-    tajGroup.add(tajGardensGroup, tajSanctumGroup, tajMinaretsGroup, tajNorth, tajSouth);
-
-    // Beveled Octagonal-Trimmed Agra Red Sandstone Terrace + Raised White Marble Chabutra Plinth
-    const createBeveledSquareGeo = (size: number, height: number, bevel: number) => {
-      const h = size * 0.5;
-      const c = bevel * 2.2;
-      const shape = new THREE.Shape();
-      shape.moveTo(-h + c, -h);
-      shape.lineTo(h - c, -h);
-      shape.lineTo(h, -h + c);
-      shape.lineTo(h, h - c);
-      shape.lineTo(h - c, h);
-      shape.lineTo(-h + c, h);
-      shape.lineTo(-h, h - c);
-      shape.lineTo(-h, -h + c);
-      shape.closePath();
-      const geo = track(
-        new THREE.ExtrudeGeometry(shape, {
-          depth: height,
-          bevelEnabled: true,
-          bevelThickness: 0.06,
-          bevelSize: 0.06,
-          bevelSegments: 2,
-        })
-      );
-      geo.rotateX(Math.PI / 2);
-      return geo;
-    };
-
-    const redTerrace = new THREE.Mesh(createBeveledSquareGeo(21.6, 0.68, 0.4), redSandstoneMat);
-    redTerrace.position.y = 0.72;
-    const marblePlinth = new THREE.Mesh(createBeveledSquareGeo(16.6, 1.0, 0.35), whiteMarbleMat);
-    marblePlinth.position.y = 1.72;
-    tajGardensGroup.add(redTerrace, marblePlinth);
-
-    // Carved Red Sandstone Corner Jawab/Burj Towers framing the terrace
-    const burjShaftGeo = track(new THREE.CylinderGeometry(0.95, 1.05, 2.1, 8));
-    const burjDomeGeo = track(new THREE.SphereGeometry(0.98, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62));
-    const burjFinialGeo = track(new THREE.ConeGeometry(0.08, 0.55, 8));
-    [
-      [-9.8, -9.8],
-      [9.8, -9.8],
-      [-9.8, 9.8],
-      [9.8, 9.8],
-    ].forEach(([bx, bz]) => {
-      const bShaft = new THREE.Mesh(burjShaftGeo, redSandstoneMat);
-      bShaft.position.set(bx, 1.72, bz);
-      const bDome = new THREE.Mesh(burjDomeGeo, whiteMarbleMat);
-      bDome.position.set(bx, 2.72, bz);
-      const bFin = new THREE.Mesh(burjFinialGeo, goldMat);
-      bFin.position.set(bx, 3.85, bz);
-      tajGardensGroup.add(bShaft, bDome, bFin);
-    });
-
-    // Grand entrance stairs with carved marble baluster walls
-    for (let s = 0; s < 5; s++) {
-      const step = new THREE.Mesh(
-        track(new THREE.BoxGeometry(4.2, 0.22, 0.45)),
-        whiteMarbleMat
-      );
-      step.position.set(0, 0.72 + s * 0.2, 9.6 - s * 0.36);
-      tajGardensGroup.add(step);
-    }
-
-    // Charbagh Reflecting Pool with Animated Water Ripples & Molded Curb
-    const poolCurb = new THREE.Mesh(
-      track(new THREE.BoxGeometry(3.4, 0.24, 18.0)),
-      whiteMarbleMat
-    );
-    poolCurb.position.set(0, 0.12, 18.8);
-    const poolWaterGeo = track(new THREE.PlaneGeometry(2.55, 17.2, 10, 32));
-    poolWaterGeo.rotateX(-Math.PI / 2);
-    const poolWater = new THREE.Mesh(poolWaterGeo, waterMat);
-    poolWater.position.set(0, 0.26, 18.8);
-    tajGardensGroup.add(poolCurb, poolWater);
-
-    addBrazier(tajGardensGroup, -2.5, 0.08, 10.6);
-    addBrazier(tajGardensGroup, 2.5, 0.08, 10.6);
-
-    const tajCypressTrees: THREE.Group[] = [];
-    [-1, 1].forEach((side) => {
-      const soilBed = new THREE.Mesh(
-        track(new THREE.BoxGeometry(7.2, 0.12, 17.5)),
-        earthDirtMat
-      );
-      soilBed.position.set(side * 6.4, 0.06, 18.8);
-      const lawn = new THREE.Mesh(
-        track(new THREE.BoxGeometry(6.0, 0.14, 16.0)),
-        grassMat
-      );
-      lawn.position.set(side * 6.4, 0.08, 18.8);
-      tajGardensGroup.add(soilBed, lawn);
-
-      // Multi-lobe swaying Mughal cypress trees
-      for (let zIdx = 0; zIdx < 4; zIdx++) {
-        const treeZ = 12.2 + zIdx * 4.2;
-        const cGroup = new THREE.Group();
-        cGroup.position.set(side * 2.75, 0.1, treeZ);
-        cGroup.userData.phase = zIdx * 0.9 + side;
-        const cTrunk = new THREE.Mesh(
-          track(new THREE.CylinderGeometry(0.09, 0.14, 0.9, 8)),
-          cedarMat
-        );
-        cTrunk.position.y = 0.45;
-        const cLow = new THREE.Mesh(track(new THREE.DodecahedronGeometry(0.56, 1)), foliageMat);
-        cLow.scale.set(0.85, 1.35, 0.85);
-        cLow.position.y = 1.45;
-        const cMid = new THREE.Mesh(track(new THREE.DodecahedronGeometry(0.45, 1)), foliageMat);
-        cMid.scale.set(0.75, 1.45, 0.75);
-        cMid.position.y = 2.3;
-        const cTip = new THREE.Mesh(track(new THREE.DodecahedronGeometry(0.28, 1)), foliageMat);
-        cTip.scale.set(0.65, 1.5, 0.65);
-        cTip.position.y = 3.05;
-        cGroup.add(cTrunk, cLow, cMid, cTip);
-        tajGardensGroup.add(cGroup);
-        tajCypressTrees.push(cGroup);
-      }
-    });
-    tagPart(tajGardensGroup, 'gardens');
-
-    // Four Outward-Leaning Octagonal Minarets with Sculpted Lathe Profile
-    const minRadius = 7.15;
-    const minCorners: Array<[number, number, number, number]> = [
-      [-minRadius, -minRadius, 0.022, -0.022],
-      [minRadius, -minRadius, -0.022, -0.022],
-      [-minRadius, minRadius, 0.022, 0.022],
-      [minRadius, minRadius, -0.022, 0.022],
-    ];
-    const minShaftGeo = track(
-      new THREE.LatheGeometry(
-        [
-          new THREE.Vector2(0.0, 0.0),
-          new THREE.Vector2(0.78, 0.0),
-          new THREE.Vector2(0.72, 0.55),
-          new THREE.Vector2(0.56, 0.72),
-          new THREE.Vector2(0.52, 2.55),
-          new THREE.Vector2(0.68, 2.68),
-          new THREE.Vector2(0.50, 2.82),
-          new THREE.Vector2(0.46, 5.0),
-          new THREE.Vector2(0.62, 5.14),
-          new THREE.Vector2(0.43, 5.28),
-          new THREE.Vector2(0.36, 7.55),
-          new THREE.Vector2(0.54, 7.72),
-          new THREE.Vector2(0.0, 7.72),
-        ],
-        12
-      )
-    );
-    const minChhatriColGeo = track(new THREE.CylinderGeometry(0.05, 0.06, 0.95, 8));
-    const minCupolaGeo = track(new THREE.SphereGeometry(0.44, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.65));
-    const minFinialGeo = track(new THREE.ConeGeometry(0.06, 0.78, 10));
-
-    minCorners.forEach(([mx, mz, leanZ, leanX]) => {
-      const mGroup = new THREE.Group();
-      mGroup.position.set(mx, 1.69, mz);
-      mGroup.rotation.set(leanX, 0, leanZ);
-
-      const mBody = new THREE.Mesh(minShaftGeo, whiteMarbleMat);
-      mGroup.add(mBody);
-
-      for (let c = 0; c < 6; c++) {
-        const ca = (c / 6) * Math.PI * 2;
-        const col = new THREE.Mesh(minChhatriColGeo, whiteMarbleMat);
-        col.position.set(Math.cos(ca) * 0.34, 8.15, Math.sin(ca) * 0.34);
-        mGroup.add(col);
-      }
-
-      const cupola = new THREE.Mesh(minCupolaGeo, whiteMarbleMat);
-      cupola.position.y = 8.68;
-      const finial = new THREE.Mesh(minFinialGeo, goldMat);
-      finial.position.y = 9.36;
-      mGroup.add(cupola, finial);
-
-      tajMinaretsGroup.add(mGroup);
-    });
-    tagPart(tajMinaretsGroup, 'minarets');
-
-    // Stationary Inner Octagonal Jali Screen & Lathe-Sculpted Twin Cenotaphs
-    const sanctumFloor = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(4.6, 4.6, 0.14, 16)),
-      whiteMarbleMat
-    );
-    sanctumFloor.position.y = 1.76;
-    tajSanctumGroup.add(sanctumFloor);
-
-    const jaliPillarGeo = track(new THREE.CylinderGeometry(0.11, 0.13, 1.55, 8));
-    const jaliRailGeo = track(new THREE.BoxGeometry(0.2, 0.22, 1.35));
-    for (let j = 0; j < 8; j++) {
-      const a = (j / 8) * Math.PI * 2 + Math.PI / 8;
-      if (j === 1 || j === 2) continue;
-      const jp = new THREE.Mesh(jaliPillarGeo, whiteMarbleMat);
-      jp.position.set(Math.cos(a) * 2.35, 2.52, Math.sin(a) * 2.35);
-      const jr = new THREE.Mesh(jaliRailGeo, marbleStepsMat);
-      jr.position.set(Math.cos(a) * 2.35, 3.22, Math.sin(a) * 2.35);
-      jr.rotation.y = -a;
-      tajSanctumGroup.add(jp, jr);
-    }
-
-    // Sculpted Cenotaph Pedestals (curved lathe + tiered inlaid cap)
-    const buildCenotaph = (cx: number, scaleH: number) => {
-      const grp = new THREE.Group();
-      grp.position.set(cx, 1.83, 0);
-      const plinth = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(0.68, 0.78, 0.35 * scaleH, 8)),
-        whiteMarbleMat
-      );
-      plinth.scale.set(0.85, 1, 1.45);
-      plinth.position.y = 0.17 * scaleH;
-      const sarcophagus = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(0.46, 0.56, 0.48 * scaleH, 8)),
-        whiteMarbleMat
-      );
-      sarcophagus.scale.set(0.82, 1, 1.55);
-      sarcophagus.position.y = 0.54 * scaleH;
-      const inlay = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(0.26, 0.36, 0.22 * scaleH, 8)),
-        goldMat
-      );
-      inlay.scale.set(0.8, 1, 1.55);
-      inlay.position.y = 0.85 * scaleH;
-      grp.add(plinth, sarcophagus, inlay);
-      return grp;
-    };
-    tajSanctumGroup.add(buildCenotaph(0.62, 1.0), buildCenotaph(-0.75, 1.2));
-
-    const innerVaultShell = new THREE.Mesh(
-      track(new THREE.SphereGeometry(3.25, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.52)),
-      innerBrickMat
-    );
-    innerVaultShell.position.y = 6.95;
-
-    // Hanging Bronze Sanctuary Lantern (pivots from ceiling chain so it sways gently!)
-    const lanternPivot = new THREE.Group();
-    lanternPivot.position.set(0, 9.5, 0);
-    const lampCord = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.025, 0.025, 3.85, 6)),
-      bronzeMat
-    );
-    lampCord.position.set(0, -1.92, 0);
-    const lampLantern = new THREE.Mesh(
-      track(new THREE.OctahedronGeometry(0.32, 1)),
-      goldMat
-    );
-    lampLantern.position.set(0, -3.9, 0);
-    lanternPivot.add(lampCord, lampLantern);
-
-    tajSanctumGroup.add(innerVaultShell, lanternPivot);
-    tagPart(tajSanctumGroup, 'sanctum');
-
-    // Splittable Outer Mausoleum Walls, Open Pishtaq Portals & 56-Segment Onion Dome
-    const pishtaqMainGeo = createPointedArchWallGeo(7.6, 7.2, 1.85, 2.65, 5.15, 0.95);
-    const sideNichesWallGeo = createPointedArchWallGeo(5.1, 6.2, 0.95, 2.1, 3.4, 0.95);
-    const sideNicheCapGeo = track(new THREE.BoxGeometry(5.1, 0.95, 0.95));
-    const goldSpandrelTrimGeo = track(new THREE.BoxGeometry(7.72, 0.28, 1.08));
-    const halfSlabRoofGeo = track(new THREE.BoxGeometry(10.6, 0.45, 5.3));
-    const guldastaPinnacleGeo = track(new THREE.CylinderGeometry(0.08, 0.14, 1.35, 8));
-    const guldastaTipGeo = track(new THREE.SphereGeometry(0.14, 10, 8));
-
-    const buildMausoleumHalf = (target: THREE.Group, zSign: 1 | -1) => {
-      const wallGroup = new THREE.Group();
-      const frontPishtaq = new THREE.Mesh(pishtaqMainGeo, whiteMarbleMat);
-      frontPishtaq.position.set(0, 1.69, zSign * 5.05);
-      const pTrim = new THREE.Mesh(goldSpandrelTrimGeo, redSandstoneMat);
-      pTrim.position.set(0, 8.75, zSign * 5.05);
-
-      // Decorative Guldasta lotus pinnacles crowning the Pishtaq corners
-      [-3.75, 3.75].forEach((gx) => {
-        const pin = new THREE.Mesh(guldastaPinnacleGeo, whiteMarbleMat);
-        pin.position.set(gx, 9.15, zSign * 5.05);
-        const tip = new THREE.Mesh(guldastaTipGeo, goldMat);
-        tip.position.set(gx, 9.9, zSign * 5.05);
-        wallGroup.add(pin, tip);
-      });
-
-      [-1, 1].forEach((xSign) => {
-        const wing = new THREE.Mesh(sideNichesWallGeo, whiteMarbleMat);
-        wing.position.set(xSign * 4.45, 1.69, zSign * 3.1);
-        wing.rotation.y = xSign * zSign * (-Math.PI / 3.4);
-        const wingTop = new THREE.Mesh(sideNicheCapGeo, whiteMarbleMat);
-        wingTop.position.set(xSign * 4.45, 7.65, zSign * 3.1);
-        wingTop.rotation.y = xSign * zSign * (-Math.PI / 3.4);
-        wallGroup.add(wing, wingTop);
-      });
-
-      const roofHalf = new THREE.Mesh(halfSlabRoofGeo, whiteMarbleMat);
-      roofHalf.position.set(0, 8.15, zSign * 2.65);
-
-      wallGroup.add(frontPishtaq, pTrim, roofHalf);
-      tagPart(wallGroup, 'pishtaq');
-      target.add(wallGroup);
-
-      // Corner Chhatri Cupolas on roof
-      [-1, 1].forEach((xSign) => {
-        const chhatriGroup = new THREE.Group();
-        chhatriGroup.position.set(xSign * 3.55, 8.38, zSign * 3.35);
-        for (let c = 0; c < 8; c++) {
-          const ca = (c / 8) * Math.PI * 2;
-          const col = new THREE.Mesh(
-            track(new THREE.CylinderGeometry(0.07, 0.09, 1.25, 8)),
-            whiteMarbleMat
-          );
-          col.position.set(Math.cos(ca) * 0.72, 0.62, Math.sin(ca) * 0.72);
-          chhatriGroup.add(col);
-        }
-        const chDome = new THREE.Mesh(
-          track(new THREE.SphereGeometry(0.92, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.68)),
-          whiteMarbleMat
-        );
-        chDome.position.y = 1.45;
-        const chFinial = new THREE.Mesh(
-          track(new THREE.ConeGeometry(0.08, 0.65, 8)),
-          goldMat
-        );
-        chFinial.position.y = 2.6;
-        chhatriGroup.add(chDome, chFinial);
-        tagPart(chhatriGroup, 'dome');
-        target.add(chhatriGroup);
-      });
-    };
-
-    buildMausoleumHalf(tajNorth, -1);
-    buildMausoleumHalf(tajSouth, 1);
-
-    // 56-Segment Smooth Double Onion Dome + Inverted Lotus Blossom Collar
-    const onionProfile: THREE.Vector2[] = [
-      new THREE.Vector2(3.62, 0.0),
-      new THREE.Vector2(3.56, 1.55),
-      new THREE.Vector2(4.06, 2.75),
-      new THREE.Vector2(4.15, 3.45),
-      new THREE.Vector2(3.75, 4.55),
-      new THREE.Vector2(2.75, 5.65),
-      new THREE.Vector2(1.45, 6.45),
-      new THREE.Vector2(0.85, 6.78),
-      new THREE.Vector2(1.08, 7.04), // Inverted lotus flare
-      new THREE.Vector2(0.24, 7.24),
-      new THREE.Vector2(0.0, 7.26),
-    ];
-
-    const domeNorthGeo = track(new THREE.LatheGeometry(onionProfile, 44, Math.PI * 0.5, Math.PI));
-    const domeSouthGeo = track(new THREE.LatheGeometry(onionProfile, 44, -Math.PI * 0.5, Math.PI));
-
-    const domeNorthGroup = new THREE.Group();
-    const domeNorthMesh = new THREE.Mesh(domeNorthGeo, whiteMarbleMat);
-    domeNorthMesh.position.y = 8.36;
-    const drumBandN = new THREE.Mesh(
-      createHalfRingGeo(3.48, 3.68, 0.35, Math.PI, Math.PI * 2, true),
-      redSandstoneMat
-    );
-    drumBandN.position.y = 8.72;
-    domeNorthGroup.add(domeNorthMesh, drumBandN);
-    tagPart(domeNorthGroup, 'dome');
-    tajNorth.add(domeNorthGroup);
-
-    const domeSouthGroup = new THREE.Group();
-    const domeSouthMesh = new THREE.Mesh(domeSouthGeo, whiteMarbleMat);
-    domeSouthMesh.position.y = 8.36;
-    const drumBandS = new THREE.Mesh(
-      createHalfRingGeo(3.48, 3.68, 0.35, 0, Math.PI, true),
-      redSandstoneMat
-    );
-    drumBandS.position.y = 8.72;
-    domeSouthGroup.add(domeSouthMesh, drumBandS);
-    tagPart(domeSouthGroup, 'dome');
-    tajSouth.add(domeSouthGroup);
-
-    // Gilded Multi-Tiered Kalash Crown Spire & Crescent
-    const kalashSpire = new THREE.Mesh(
-      track(
-        new THREE.LatheGeometry(
-          [
-            new THREE.Vector2(0, 0),
-            new THREE.Vector2(0.28, 0.18),
-            new THREE.Vector2(0.14, 0.45),
-            new THREE.Vector2(0.32, 0.72),
-            new THREE.Vector2(0.12, 1.05),
-            new THREE.Vector2(0.2, 1.32),
-            new THREE.Vector2(0.05, 2.2),
-            new THREE.Vector2(0, 2.25),
-          ],
-          16
-        )
-      ),
-      goldMat
-    );
-    kalashSpire.position.y = 15.6;
-    tagPart(kalashSpire, 'dome');
-    tajNorth.add(kalashSpire);
 
     // =========================================================
     // 3D VIRTUAL TOUR CURVES FOR ALL 3 MONUMENTS
@@ -2652,25 +2380,25 @@ export const Colosseum3DViewer: React.FC<{
       tajmahal: {
         pos: new THREE.CatmullRomCurve3(
           [
-            new THREE.Vector3(0.4, 3.2, 27.0),
-            new THREE.Vector3(0.2, 2.8, 14.5),
-            new THREE.Vector3(0.0, 2.9, 6.4),
-            new THREE.Vector3(1.5, 3.05, 2.8),
-            new THREE.Vector3(2.4, 3.6, -1.6),
-            new THREE.Vector3(15.5, 9.8, 4.5),
-            new THREE.Vector3(12.2, 13.5, 14.8),
+            new THREE.Vector3(0, 5.2, 82),
+            new THREE.Vector3(0.4, 3.4, 52),
+            new THREE.Vector3(0.0, 8.8, 28),
+            new THREE.Vector3(3.2, 7.6, 8.0),
+            new THREE.Vector3(5.0, 9.2, -3.5),
+            new THREE.Vector3(44, 24, 18),
+            new THREE.Vector3(34, 29, 72),
           ],
           true
         ),
         look: new THREE.CatmullRomCurve3(
           [
-            new THREE.Vector3(0, 5.8, 0),
-            new THREE.Vector3(0, 5.4, 0),
-            new THREE.Vector3(0, 3.6, 0),
-            new THREE.Vector3(-0.2, 2.5, -0.3),
-            new THREE.Vector3(0, 4.8, 0),
-            new THREE.Vector3(0, 9.2, 0),
-            new THREE.Vector3(0, 6.2, 0),
+            new THREE.Vector3(0, 12.2, 0),
+            new THREE.Vector3(0, 11.5, 0),
+            new THREE.Vector3(0, 12.0, 0),
+            new THREE.Vector3(-0.3, 7.0, -0.5),
+            new THREE.Vector3(0, 14.5, 0),
+            new THREE.Vector3(0, 16.0, 0),
+            new THREE.Vector3(0, 12.5, 6),
           ],
           true
         ),
@@ -2794,6 +2522,18 @@ export const Colosseum3DViewer: React.FC<{
     let dampedNight = liveParamsRef.current.lightingMode === 'torchlight' ? 1 : 0;
     let prevLiftValue = dampedLift;
 
+    const _tajSunDir = new THREE.Vector3();
+    const _tajSunCol = new THREE.Color();
+    const _tajHoriCol = new THREE.Color();
+    const _tajMidCol = new THREE.Color();
+    const _tajZenCol = new THREE.Color();
+    const _tajHemiSky = new THREE.Color();
+    const _tajHemiGnd = new THREE.Color();
+    const _tajRimCol = new THREE.Color();
+    const _tajPoolDeep = new THREE.Color();
+    const _tajSunPos = new THREE.Vector3();
+    let prevMonument: MonumentId = liveParamsRef.current.monument;
+
     const animate = () => {
       animId = requestAnimationFrame(animate);
       const now = performance.now();
@@ -2802,10 +2542,44 @@ export const Colosseum3DViewer: React.FC<{
       const elapsedSec = now * 0.001;
 
       const p = liveParamsRef.current;
+      const isTaj = p.monument === 'tajmahal';
 
       colosseumGroup.visible = p.monument === 'colosseum';
       aqueductGroup.visible = p.monument === 'aqueduct';
-      tajGroup.visible = p.monument === 'tajmahal';
+      tajGroup.visible = isTaj;
+
+      // Toggle Roman terrain / boulders / pine ring cleanly off during Taj Mahal mode
+      earthTerrain.visible = !isTaj;
+      contactShadowPlane.visible = !isTaj;
+      outerGrassRing.visible = !isTaj;
+      rockInstances.visible = !isTaj;
+      trunkInstances.visible = !isTaj;
+      canopyLower.visible = !isTaj;
+      canopyMid.visible = !isTaj;
+      canopyCrown.visible = !isTaj;
+      flameCones.forEach((fc) => {
+        fc.visible = !isTaj;
+      });
+      ambientParticles.visible = !isTaj;
+
+      if (p.monument !== prevMonument) {
+        prevMonument = p.monument;
+        controls.maxDistance = isTaj ? 150 : 62;
+        skyDome.scale.setScalar(isTaj ? 2.25 : 1.0);
+        if (!isSoftwareGl) {
+          const d = isTaj ? 72 : 28;
+          dirLight.shadow.camera.left = -d;
+          dirLight.shadow.camera.right = d;
+          dirLight.shadow.camera.top = d;
+          dirLight.shadow.camera.bottom = -d;
+          dirLight.shadow.camera.far = isTaj ? 220 : 95;
+          dirLight.shadow.camera.updateProjectionMatrix();
+        }
+        if (scene.fog instanceof THREE.Fog) {
+          scene.fog.near = isTaj ? 105 : 48;
+          scene.fog.far = isTaj ? 340 : 155;
+        }
+      }
 
       dampedCutaway = THREE.MathUtils.damp(dampedCutaway, p.cutaway, 6.2, dt);
       dampedVelarium = THREE.MathUtils.damp(dampedVelarium, p.velariumOpen, 5.5, dt);
@@ -2823,42 +2597,95 @@ export const Colosseum3DViewer: React.FC<{
       textures.waterNormal.offset.x = (elapsedSec * 0.06 * shaderWaterSpeedUniform.value) % 1;
       textures.waterNormal.offset.y = (elapsedSec * 0.035) % 1;
 
-      // Update Sky Dome Horizon & Atmospheric Fog
-      currentHorizonColor.copy(dayHorizonHex).lerp(nightHorizonHex, dampedNight);
-      skyUniforms.uHorizonColor.value.copy(currentHorizonColor);
-      skyUniforms.uMidColor.value.copy(_dayMid).lerp(_nightMid, dampedNight);
-      skyUniforms.uZenithColor.value.copy(_dayZenith).lerp(_nightZenith, dampedNight);
-      skyUniforms.uSunColor.value.copy(_daySunCol).lerp(_nightSunCol, dampedNight);
-      skyUniforms.uNightFactor.value = dampedNight;
-      skyUniforms.uTime.value = elapsedSec;
-      scene.background = currentHorizonColor;
-      if (scene.fog instanceof THREE.Fog) {
-        scene.fog.color.copy(currentHorizonColor);
+      if (isTaj) {
+        const mood = TAJ_MOOD_SETTINGS[p.tajMood];
+        _tajHoriCol.set(mood.horizon);
+        _tajMidCol.set(mood.mid);
+        _tajZenCol.set(mood.zenith);
+        _tajSunCol.set(mood.sunColor);
+        _tajHemiSky.set(mood.hemiSky);
+        _tajHemiGnd.set(mood.hemiGround);
+        _tajRimCol.set(mood.rimColor);
+        _tajPoolDeep.set(mood.poolDeep);
+        _tajSunPos.set(mood.sunPos[0], mood.sunPos[1], mood.sunPos[2]);
+        _tajSunDir.copy(_tajSunPos).normalize();
+
+        const la = 1 - Math.exp(-3.8 * dt);
+        currentHorizonColor.lerp(_tajHoriCol, la);
+        skyUniforms.uHorizonColor.value.copy(currentHorizonColor);
+        skyUniforms.uMidColor.value.lerp(_tajMidCol, la);
+        skyUniforms.uZenithColor.value.lerp(_tajZenCol, la);
+        skyUniforms.uSunColor.value.lerp(_tajSunCol, la);
+        skyUniforms.uSunDir.value.lerp(_tajSunDir, la);
+        skyUniforms.uNightFactor.value = THREE.MathUtils.lerp(
+          skyUniforms.uNightFactor.value,
+          mood.nightFactor,
+          la
+        );
+        skyUniforms.uTime.value = elapsedSec;
+
+        dirLight.position.lerp(_tajSunPos, la);
+        dirLight.color.lerp(_tajSunCol, la);
+        dirLight.intensity = THREE.MathUtils.damp(dirLight.intensity, mood.sunIntensity, 4.5, dt);
+        hemiLight.color.lerp(_tajHemiSky, la);
+        hemiLight.groundColor.lerp(_tajHemiGnd, la);
+        hemiLight.intensity = THREE.MathUtils.damp(hemiLight.intensity, mood.hemiIntensity, 4.5, dt);
+        rimLight.color.lerp(_tajRimCol, la);
+        rimLight.intensity = THREE.MathUtils.damp(rimLight.intensity, mood.rimIntensity, 4.5, dt);
+        torchLightA.intensity = 0;
+        torchLightB.intensity = 0;
+
+        scene.background = currentHorizonColor;
+        if (scene.fog instanceof THREE.Fog) {
+          scene.fog.color.copy(currentHorizonColor);
+        }
+      } else {
+        // Restore Rome sky dome horizon & Atmospheric Fog
+        currentHorizonColor.copy(dayHorizonHex).lerp(nightHorizonHex, dampedNight);
+        skyUniforms.uHorizonColor.value.copy(currentHorizonColor);
+        skyUniforms.uMidColor.value.copy(_dayMid).lerp(_nightMid, dampedNight);
+        skyUniforms.uZenithColor.value.copy(_dayZenith).lerp(_nightZenith, dampedNight);
+        skyUniforms.uSunColor.value.copy(_daySunCol).lerp(_nightSunCol, dampedNight);
+        skyUniforms.uSunDir.value.set(24, 30, 18).normalize();
+        skyUniforms.uNightFactor.value = dampedNight;
+        skyUniforms.uTime.value = elapsedSec;
+        dirLight.position.set(24, 30, 18);
+        dirLight.color.set('#fff2d6');
+        hemiLight.color.set('#cce4ff');
+        hemiLight.groundColor.set('#7d5b3b');
+        rimLight.color.set('#7cc0ff');
+        rimLight.intensity = 0.65;
+        scene.background = currentHorizonColor;
+        if (scene.fog instanceof THREE.Fog) {
+          scene.fog.color.copy(currentHorizonColor);
+        }
       }
 
-      // Organic Ambient Dust Motes / Ember Drift
-      const pAttr = particleGeo.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < particleCount; i++) {
-        const seed = pSeeds[i];
-        const py = pAttr.getY(i) + dt * (0.14 + dampedNight * 0.28);
-        pAttr.setY(i, py > 15 ? 0.6 : py);
-        pAttr.setX(i, pAttr.getX(i) + Math.sin(elapsedSec * 0.7 + seed) * dt * 0.14);
-      }
-      pAttr.needsUpdate = true;
-      particleMat.color.copy(_dayParticle).lerp(_nightParticle, dampedNight);
-      particleMat.opacity = 0.38 + dampedNight * 0.45;
+      if (!isTaj) {
+        // Organic Ambient Dust Motes / Ember Drift
+        const pAttr = particleGeo.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < particleCount; i++) {
+          const seed = pSeeds[i];
+          const py = pAttr.getY(i) + dt * (0.14 + dampedNight * 0.28);
+          pAttr.setY(i, py > 15 ? 0.6 : py);
+          pAttr.setX(i, pAttr.getX(i) + Math.sin(elapsedSec * 0.7 + seed) * dt * 0.14);
+        }
+        pAttr.needsUpdate = true;
+        particleMat.color.copy(_dayParticle).lerp(_nightParticle, dampedNight);
+        particleMat.opacity = 0.38 + dampedNight * 0.45;
 
-      // Subtle Wind Sway on Outer Cypress/Pine Canopies
-      for (let i = 0; i < treeCount; i++) {
-        const tr = treeTransforms[i];
-        const sway = Math.sin(elapsedSec * 1.15 + i * 0.7) * 0.035;
-        _dummy.position.set(tr.px + sway, tr.groundY + 4.3 * tr.scale, tr.pz);
-        _dummy.rotation.set(0, tr.ang, sway * 0.65);
-        _dummy.scale.set(tr.scale * 0.8, tr.scale * 1.05, tr.scale * 0.8);
-        _dummy.updateMatrix();
-        canopyCrown.setMatrixAt(i, _dummy.matrix);
+        // Subtle Wind Sway on Outer Cypress/Pine Canopies
+        for (let i = 0; i < treeCount; i++) {
+          const tr = treeTransforms[i];
+          const sway = Math.sin(elapsedSec * 1.15 + i * 0.7) * 0.035;
+          _dummy.position.set(tr.px + sway, tr.groundY + 4.3 * tr.scale, tr.pz);
+          _dummy.rotation.set(0, tr.ang, sway * 0.65);
+          _dummy.scale.set(tr.scale * 0.8, tr.scale * 1.05, tr.scale * 0.8);
+          _dummy.updateMatrix();
+          canopyCrown.setMatrixAt(i, _dummy.matrix);
+        }
+        canopyCrown.instanceMatrix.needsUpdate = true;
       }
-      canopyCrown.instanceMatrix.needsUpdate = true;
 
       // Flickering Bronze Brazier Flames
       flameCones.forEach((flame, idx) => {
@@ -2953,29 +2780,15 @@ export const Colosseum3DViewer: React.FC<{
         });
       }
 
-      // Taj Mahal Axial Half-Split + Swaying Cypresses & Sanctuary Lantern
-      if (p.monument === 'tajmahal') {
-        const tajSplit = dampedCutaway * 6.8;
-        tajNorth.position.set(0, 0, -tajSplit);
-        tajSouth.position.set(0, 0, tajSplit);
-
-        lanternPivot.rotation.z = Math.sin(elapsedSec * 0.9) * 0.032;
-        lanternPivot.rotation.x = Math.cos(elapsedSec * 0.7) * 0.022;
-
-        tajCypressTrees.forEach((tree) => {
-          const ph = tree.userData.phase || 0;
-          tree.rotation.z = Math.sin(elapsedSec * 1.2 + ph) * 0.028;
-          tree.rotation.x = Math.cos(elapsedSec * 0.9 + ph) * 0.018;
-        });
+      // Taj Mahal Axial Split & Lighting Mood (water mirror pass runs right before main render!)
+      if (!isTaj) {
+        const isTorch = p.lightingMode === 'torchlight';
+        dirLight.intensity = THREE.MathUtils.damp(dirLight.intensity, isTorch ? 0.85 : 2.65, 5, dt);
+        hemiLight.intensity = THREE.MathUtils.damp(hemiLight.intensity, isTorch ? 0.48 : 1.05, 5, dt);
+        const flicker = Math.sin(now * 0.008) * 1.6 + Math.cos(now * 0.013) * 1.1;
+        torchLightA.intensity = isTorch ? 34 + flicker : 0;
+        torchLightB.intensity = isTorch ? 24 - flicker * 0.65 : 0;
       }
-
-      // Lighting Mood Interpolation
-      const isTorch = p.lightingMode === 'torchlight';
-      dirLight.intensity = THREE.MathUtils.damp(dirLight.intensity, isTorch ? 0.85 : 2.65, 5, dt);
-      hemiLight.intensity = THREE.MathUtils.damp(hemiLight.intensity, isTorch ? 0.48 : 1.05, 5, dt);
-      const flicker = Math.sin(now * 0.008) * 1.6 + Math.cos(now * 0.013) * 1.1;
-      torchLightA.intensity = isTorch ? 34 + flicker : 0;
-      torchLightB.intensity = isTorch ? 24 - flicker * 0.65 : 0;
 
       // Navigation Mode Execution (frame-rate independent exponential damping!)
       if (p.navMode === 'orbit') {
@@ -3025,11 +2838,12 @@ export const Colosseum3DViewer: React.FC<{
         if (inp.up) ws.pos.y += vertSpeed;
         if (inp.down) ws.pos.y -= vertSpeed;
 
-        ws.pos.y = THREE.MathUtils.clamp(ws.pos.y, 0.85, 18.0);
+        ws.pos.y = THREE.MathUtils.clamp(ws.pos.y, 0.85, isTaj ? 34.0 : 18.0);
         const horizLen = Math.hypot(ws.pos.x, ws.pos.z);
-        if (horizLen > 38) {
-          ws.pos.x *= 38 / horizLen;
-          ws.pos.z *= 38 / horizLen;
+        const maxRad = isTaj ? 102 : 38;
+        if (horizLen > maxRad) {
+          ws.pos.x *= maxRad / horizLen;
+          ws.pos.z *= maxRad / horizLen;
         }
 
         camera.position.copy(ws.pos);
@@ -3066,6 +2880,24 @@ export const Colosseum3DViewer: React.FC<{
         }
       }
 
+      // Render planar reflecting pool pass right after camera settles, before main render!
+      if (isTaj) {
+        const mood = TAJ_MOOD_SETTINGS[p.tajMood];
+        tajRig.update(
+          renderer,
+          scene,
+          camera,
+          elapsedSec,
+          dampedCutaway,
+          _tajSunDir,
+          _tajSunCol,
+          currentHorizonColor,
+          _tajPoolDeep,
+          _tajMidCol,
+          mood.rippleStrength
+        );
+      }
+
       renderer.render(scene, camera);
 
       if (isSoftwareGl && typeof (gl as WebGLRenderingContext).finish === 'function') {
@@ -3094,6 +2926,7 @@ export const Colosseum3DViewer: React.FC<{
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
+      tajRig.dispose();
       romanContext.dispose();
       textures.dispose();
       disposables.forEach((d) => d.dispose());
@@ -3215,23 +3048,42 @@ export const Colosseum3DViewer: React.FC<{
             </span>
           )}
 
-          <button
-            onClick={() => setLightingMode((m) => (m === 'noon' ? 'torchlight' : 'noon'))}
-            className="px-2.5 py-2 rounded-xl bg-[#090e18]/92 border border-white/15 text-xs font-bold text-white/90 hover:bg-white/10 flex items-center gap-1.5 whitespace-nowrap"
-            title="Toggle Sunlit Horizon vs Night Torchlight"
-          >
-            {lightingMode === 'noon' ? (
-              <>
-                <Sun size={14} className="text-amber-300" />
-                <span className="hidden sm:inline">Daylight</span>
-              </>
-            ) : (
-              <>
-                <Moon size={14} className="text-orange-400" />
-                <span className="hidden sm:inline">Torch</span>
-              </>
-            )}
-          </button>
+          {monument === 'tajmahal' ? (
+            <div className="inline-flex items-center gap-0.5 p-1 rounded-xl bg-[#090e18]/92 border border-white/15">
+              {(['morning', 'daylight', 'golden', 'sunset', 'night'] as TajLightingMood[]).map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setTajMood(m)}
+                  className={cn(
+                    'px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-colors whitespace-nowrap',
+                    tajMood === m
+                      ? 'bg-amber-400 text-black'
+                      : 'text-white/75 hover:bg-white/10 hover:text-white'
+                  )}
+                >
+                  {TAJ_MOOD_SETTINGS[m].label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <button
+              onClick={() => setLightingMode((m) => (m === 'noon' ? 'torchlight' : 'noon'))}
+              className="px-2.5 py-2 rounded-xl bg-[#090e18]/92 border border-white/15 text-xs font-bold text-white/90 hover:bg-white/10 flex items-center gap-1.5 whitespace-nowrap"
+              title="Toggle Sunlit Horizon vs Night Torchlight"
+            >
+              {lightingMode === 'noon' ? (
+                <>
+                  <Sun size={14} className="text-amber-300" />
+                  <span className="hidden sm:inline">Daylight</span>
+                </>
+              ) : (
+                <>
+                  <Moon size={14} className="text-orange-400" />
+                  <span className="hidden sm:inline">Torch</span>
+                </>
+              )}
+            </button>
+          )}
 
           {navMode === 'orbit' && !zenMode && (
             <button
@@ -3680,11 +3532,17 @@ export const Colosseum3DViewer: React.FC<{
                       <div className="md:col-span-6 flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/5 border border-white/10">
                         <span className="text-xs text-white/75 font-semibold flex items-center gap-1.5">
                           <Sparkles size={13} className="text-amber-300" />
-                          Split marble shells to inspect inner brick dome &amp; cenotaphs
+                          Real-time planar pool reflection · Pietra dura inlay
                         </span>
                         <span className="text-xs font-black text-amber-300 tabular-nums">
                           1648 CE
                         </span>
+                      </div>
+                      <div className="md:col-span-12 pt-2 border-t border-white/10 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-white/75">
+                        <span className="font-bold uppercase tracking-wider text-amber-300">Historical Basis:</span>
+                        <span><strong className="text-emerald-300">Surviving:</strong> Mausoleum proportions, onion dome, 4 minarets, Mosque, Jawab &amp; Darwaza</span>
+                        <span><strong className="text-sky-300">Present-Day Context:</strong> Modern trimmed Charbagh lawns, cypress avenue &amp; Yamuna River bank</span>
+                        <span><strong className="text-amber-200">Reconstructed:</strong> Pietra dura spandrel details, calligraphic framing &amp; double-dome inner cutaway</span>
                       </div>
                     </>
                   )}
