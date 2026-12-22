@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildBroadleafTree, buildLayeredConifer, buildRainPuddle } from './envRealismUtils';
 
 export type ShermanEnvPresetId =
   | 'european-countryside'
@@ -602,6 +603,19 @@ export function buildShermanEnvironment(
     }
     rocks.instanceMatrix.needsUpdate = true;
     root.add(rocks);
+
+    if (envId === 'western-village' || envId === 'european-countryside') {
+      for (let i = 0; i < 8; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const tree =
+          i % 2 === 0
+            ? buildBroadleafTree(3100 + i * 17, { height: 6.1 + (i % 3) * 1.1 })
+            : buildLayeredConifer(3200 + i * 23, { height: 6.8 + (i % 3) * 1.0 });
+        tree.position.set(side * (16.5 + (i % 3) * 3.5), 0, -24 + i * 7.0);
+        root.add(tree);
+      }
+      root.add(buildRainPuddle(1.2, 2.0, -1.4, 4.8, 0.022));
+    }
   }
 
   return {

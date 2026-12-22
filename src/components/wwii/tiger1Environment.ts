@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildBroadleafTree, buildLayeredConifer, buildRainPuddle } from './envRealismUtils';
 
 export type TigerEnvPresetId = 'eastern-front' | 'north-africa' | 'european' | 'museum';
 
@@ -500,6 +501,21 @@ export function buildTigerEnvironment(
       }
       bushes.instanceMatrix.needsUpdate = true;
       root.add(bushes);
+    } else {
+      // Varied multi-branch trees framing outdoor European/winter lanes
+      const isWin = envId === 'eastern-front';
+      for (let i = 0; i < 8; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const tree =
+          i % 2 === 0
+            ? buildLayeredConifer(1100 + i * 29, { height: 6.4 + (i % 3) * 1.1, snowDusted: isWin })
+            : buildBroadleafTree(1200 + i * 31, { height: 5.8 + (i % 3) * 1.0, winterBare: isWin });
+        tree.position.set(side * (10.5 + (i % 4) * 3.8), 0, -24 + i * 7.2);
+        root.add(tree);
+      }
+      if (!isWin) {
+        root.add(buildRainPuddle(1.1, 1.9, -1.6, 5.2, 0.022));
+      }
     }
   }
 

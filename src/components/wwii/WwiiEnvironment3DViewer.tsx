@@ -17,6 +17,12 @@ import {
 } from 'lucide-react';
 import { WwiiEnvironment } from '../../data/wwii/types';
 import { cn } from '../../lib/utils';
+import {
+  buildBroadleafTree,
+  buildLayeredConifer,
+  buildRainPuddle,
+  createSurfacePbrMaps,
+} from './envRealismUtils';
 
 interface WwiiEnvironment3DViewerProps {
   environment: WwiiEnvironment;
@@ -28,25 +34,80 @@ interface WwiiEnvironment3DViewerProps {
 function buildEnvironmentDiorama(
   env: WwiiEnvironment,
   roofGroup: THREE.Group,
-  baseGroup: THREE.Group
+  baseGroup: THREE.Group,
+  disposables: Array<{ dispose: () => void }>
 ) {
-  const earthMat = new THREE.MeshStandardMaterial({ color: '#5c4632', roughness: 0.95 });
-  const mudMat = new THREE.MeshStandardMaterial({ color: '#3b2d22', roughness: 0.92 });
-  const sandMat = new THREE.MeshStandardMaterial({ color: '#c4ab7d', roughness: 0.9 });
-  const woodMat = new THREE.MeshStandardMaterial({ color: '#785535', roughness: 0.85 });
-  const concreteMat = new THREE.MeshStandardMaterial({ color: '#94989b', roughness: 0.88, metalness: 0.05 });
-  const steelMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.45, metalness: 0.72 });
+  const track = <T extends { dispose: () => void }>(item: T) => {
+    disposables.push(item);
+    return item;
+  };
+  const soilMaps = createSurfacePbrMaps('soil', 11, 256, 3);
+  const mudMaps = createSurfacePbrMaps('mud', 12, 256, 3);
+  const timberMaps = createSurfacePbrMaps('timber', 13, 256, 2);
+  const concreteMaps = createSurfacePbrMaps('concrete', 14, 256, 2);
+  const brickMaps = createSurfacePbrMaps('brick', 15, 256, 2);
+  const grassMaps = createSurfacePbrMaps('grass', 16, 256, 3);
+  const cobbleMaps = createSurfacePbrMaps('cobble', 17, 256, 3);
+  [soilMaps, mudMaps, timberMaps, concreteMaps, brickMaps, grassMaps, cobbleMaps].forEach((m) => {
+    track(m.map);
+    track(m.bumpMap);
+    track(m.roughnessMap);
+  });
+
+  const earthMat = new THREE.MeshStandardMaterial({
+    color: '#8f775d',
+    map: soilMaps.map,
+    bumpMap: soilMaps.bumpMap,
+    bumpScale: 0.08,
+    roughnessMap: soilMaps.roughnessMap,
+    roughness: 0.94,
+  });
+  const mudMat = new THREE.MeshStandardMaterial({
+    color: '#6b5845',
+    map: mudMaps.map,
+    bumpMap: mudMaps.bumpMap,
+    bumpScale: 0.09,
+    roughnessMap: mudMaps.roughnessMap,
+    roughness: 0.84,
+  });
+  const sandMat = new THREE.MeshStandardMaterial({
+    color: '#c9b489',
+    map: soilMaps.map,
+    bumpMap: soilMaps.bumpMap,
+    bumpScale: 0.05,
+    roughness: 0.92,
+  });
+  const woodMat = new THREE.MeshStandardMaterial({
+    color: '#8e6d4a',
+    map: timberMaps.map,
+    bumpMap: timberMaps.bumpMap,
+    bumpScale: 0.06,
+    roughnessMap: timberMaps.roughnessMap,
+    roughness: 0.86,
+  });
+  const concreteMat = new THREE.MeshStandardMaterial({
+    color: '#9ea2a4',
+    map: concreteMaps.map,
+    bumpMap: concreteMaps.bumpMap,
+    bumpScale: 0.06,
+    roughnessMap: concreteMaps.roughnessMap,
+    roughness: 0.86,
+    metalness: 0.06,
+  });
+  const steelMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.42, metalness: 0.78 });
   const waterMat = new THREE.MeshPhysicalMaterial({
-    color: '#0e4d64',
-    roughness: 0.14,
-    metalness: 0.1,
+    color: '#0d4e66',
+    roughness: 0.10,
+    metalness: 0.14,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.84,
   });
 
   // Ground strata slab
-  const strata = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.45, 5.2), mudMat);
-  strata.position.y = -0.65;
+  const strata = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.48, 5.4), mudMat);
+  strata.position.y = -0.66;
   strata.receiveShadow = true;
   baseGroup.add(strata);
 
@@ -54,28 +115,41 @@ function buildEnvironmentDiorama(
 
   if (gType === 'infantry-trench' || gType === 'trench-network') {
     const isZigzag = gType === 'trench-network';
-    // Raised flanking earth embankments leaving realistic excavated trench channel
-    const leftBank = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.78, 5.0), earthMat);
+    const leftBank = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.78, 5.1), earthMat);
     leftBank.position.set(-1.95, -0.05, 0);
     leftBank.receiveShadow = true;
     leftBank.castShadow = true;
     baseGroup.add(leftBank);
 
-    const rightBank = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.78, 5.0), earthMat);
+    const rightBank = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.78, 5.1), earthMat);
     rightBank.position.set(1.95, -0.05, 0);
     rightBank.receiveShadow = true;
     rightBank.castShadow = true;
     baseGroup.add(rightBank);
 
+    // Grass sod cap & water puddle at trench bottom sump
+    const sodMat = new THREE.MeshStandardMaterial({
+      color: '#6e7c52',
+      map: grassMaps.map,
+      bumpMap: grassMaps.bumpMap,
+      bumpScale: 0.05,
+      roughness: 0.94,
+    });
+    for (const sx of [-2.15, 2.15]) {
+      const sod = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.06, 5.0), sodMat);
+      sod.position.set(sx, 0.36, 0);
+      sod.receiveShadow = true;
+      baseGroup.add(sod);
+    }
+    baseGroup.add(buildRainPuddle(0.45, 1.3, 0, 0.6, -0.37));
+
     if (isZigzag) {
-      // Traverse baffle blocks interrupting line-of-sight down trench
       for (const z of [-1.2, 1.0]) {
         const traverse = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.85, 0.75), earthMat);
         traverse.position.set(-0.45, -0.02, z);
         traverse.castShadow = true;
         baseGroup.add(traverse);
       }
-      // Side communication trench branch
       const commWall = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.65, 0.25), woodMat);
       commWall.position.set(1.4, -0.1, -1.2);
       baseGroup.add(commWall);
@@ -95,15 +169,23 @@ function buildEnvironmentDiorama(
       }
     }
 
-    // Sandbag parapet along front edge
-    for (let z = -2.0; z <= 2.0; z += 0.42) {
+    // Rounded sandbag parapet along front edge
+    const bagGeo = new THREE.CapsuleGeometry(0.075, 0.22, 4, 8);
+    bagGeo.rotateX(Math.PI / 2);
+    for (let z = -2.0; z <= 2.0; z += 0.39) {
       for (let row = 0; row < 2; row++) {
-        const bag = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.36), sandMat);
-        bag.position.set(0.85, 0.41 + row * 0.14, z + (row % 2) * 0.15);
+        const bag = new THREE.Mesh(bagGeo, sandMat);
+        bag.scale.set(1.25, 0.82, 1.0);
+        bag.position.set(0.86, 0.41 + row * 0.13, z + (row % 2) * 0.14);
         bag.castShadow = true;
         baseGroup.add(bag);
       }
     }
+
+    // Shattered dead trunk & low pine framing rear shoulder
+    const pine = buildLayeredConifer(41, { height: 1.9, color: 0x364430 });
+    pine.position.set(2.4, 0.36, -1.8);
+    baseGroup.add(pine);
 
     // Sub-surface timber dugout roof (liftable in interior cutaway mode!)
     const dugoutRoof = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.22, 1.8), earthMat);
@@ -224,20 +306,39 @@ function buildEnvironmentDiorama(
     guardBody.position.set(-1.8, 0.14, -1.5);
     baseGroup.add(guardBody);
   } else if (gType === 'battlefield-ruins') {
-    const brickMat = new THREE.MeshStandardMaterial({ color: '#8f4739', roughness: 0.92 });
-    const ground = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.2, 5.2), mudMat);
+    const brickMat = new THREE.MeshStandardMaterial({
+      color: '#a35d4b',
+      map: brickMaps.map,
+      bumpMap: brickMaps.bumpMap,
+      bumpScale: 0.08,
+      roughnessMap: brickMaps.roughnessMap,
+      roughness: 0.92,
+    });
+    const ground = new THREE.Mesh(
+      new THREE.BoxGeometry(6.4, 0.2, 5.2),
+      new THREE.MeshStandardMaterial({
+        color: '#6e6a64',
+        map: cobbleMaps.map,
+        bumpMap: cobbleMaps.bumpMap,
+        bumpScale: 0.08,
+        roughness: 0.90,
+      })
+    );
     ground.position.y = -0.34;
+    ground.receiveShadow = true;
     baseGroup.add(ground);
 
-    // Shattered factory walls with jagged step cuts
+    // Shattered factory walls with textured brick masonry
     const leftFacade = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.75, 3.6), brickMat);
     leftFacade.position.set(-1.6, 0.6, 0);
     leftFacade.castShadow = true;
+    leftFacade.receiveShadow = true;
     baseGroup.add(leftFacade);
 
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.25, 0.28), brickMat);
     backWall.position.set(0, 0.35, -1.65);
     backWall.castShadow = true;
+    backWall.receiveShadow = true;
     baseGroup.add(backWall);
 
     // Mouse-holed interior brick partition
@@ -248,21 +349,49 @@ function buildEnvironmentDiorama(
     midRight.position.set(0.95, 0.2, 0.1);
     baseGroup.add(midRight);
 
+    // Scattered masonry rubble mounds
+    const rubbleGeo = new THREE.DodecahedronGeometry(0.18, 0);
+    for (let i = 0; i < 16; i++) {
+      const rock = new THREE.Mesh(rubbleGeo, i % 2 === 0 ? brickMat : concreteMat);
+      rock.position.set(-1.3 + ((i * 0.73) % 3.2), -0.18, -1.2 + ((i * 0.91) % 2.8));
+      rock.scale.set(0.8 + (i % 3) * 0.35, 0.45 + (i % 2) * 0.25, 0.8 + (i % 4) * 0.2);
+      rock.rotation.set(i * 0.4, i * 0.9, i * 0.3);
+      rock.castShadow = true;
+      baseGroup.add(rock);
+    }
+
     // Timber-braced cellar roof in roofGroup
     const upperFloor = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.18, 2.2), concreteMat);
     upperFloor.position.set(0, 0.92, -0.55);
     roofGroup.add(upperFloor);
   } else if (gType === 'military-airfield') {
-    const tarmacMat = new THREE.MeshStandardMaterial({ color: '#3f4246', roughness: 0.85 });
-    const grassMat = new THREE.MeshStandardMaterial({ color: '#4c613b', roughness: 0.94 });
+    const tarmacMat = new THREE.MeshStandardMaterial({
+      color: '#464a50',
+      map: concreteMaps.map,
+      bumpMap: concreteMaps.bumpMap,
+      bumpScale: 0.04,
+      roughness: 0.84,
+    });
+    const grassMat = new THREE.MeshStandardMaterial({
+      color: '#6b7d4e',
+      map: grassMaps.map,
+      bumpMap: grassMaps.bumpMap,
+      bumpScale: 0.05,
+      roughness: 0.94,
+    });
 
     const field = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.2, 5.2), grassMat);
     field.position.y = -0.34;
+    field.receiveShadow = true;
     baseGroup.add(field);
 
     const runway = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.04, 5.0), tarmacMat);
     runway.position.set(1.45, -0.22, 0);
+    runway.receiveShadow = true;
     baseGroup.add(runway);
+    const tree = buildBroadleafTree(77, { height: 1.75 });
+    tree.position.set(-2.5, -0.24, 1.8);
+    baseGroup.add(tree);
 
     // Curved steel dispersal hangar arch (liftable in interior view!)
     const hangarFloor = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.05, 2.3), concreteMat);
@@ -404,9 +533,14 @@ export const WwiiEnvironment3DViewer: React.FC<WwiiEnvironment3DViewerProps> = (
       return;
     }
 
+    const gl = renderer.getContext();
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const rendererStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
+    const isSoftwareGl = /swiftshader|llvmpipe|software/i.test(rendererStr);
+
     const width = Math.max(host.clientWidth, 320);
     const height = Math.max(host.clientHeight, 320);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isSoftwareGl ? 1 : 2));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -417,6 +551,7 @@ export const WwiiEnvironment3DViewer: React.FC<WwiiEnvironment3DViewerProps> = (
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
+    scene.fog = new THREE.Fog('#1f2630', 14, 42);
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
     const envTex = pmrem.fromScene(roomEnv, 0.05).texture;
@@ -436,17 +571,24 @@ export const WwiiEnvironment3DViewer: React.FC<WwiiEnvironment3DViewerProps> = (
     controls.update();
     controlsRef.current = controls;
 
-    const hemi = new THREE.HemisphereLight('#f8fafc', '#1c1917', 0.72);
+    const hemi = new THREE.HemisphereLight('#d6e4f0', '#3a342c', 0.92);
     scene.add(hemi);
-    const sun = new THREE.DirectionalLight('#fff7ed', 2.0);
-    sun.position.set(6, 9, 5);
+    const sun = new THREE.DirectionalLight('#fff1dc', 2.25);
+    sun.position.set(7, 10, 6);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.mapSize.set(isSoftwareGl ? 512 : 1024, isSoftwareGl ? 512 : 1024);
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.025;
     scene.add(sun);
 
+    const fill = new THREE.DirectionalLight('#93b4d4', 0.48);
+    fill.position.set(-6, 4, -5);
+    scene.add(fill);
+
+    const envDisposables: Array<{ dispose: () => void }> = [];
     const baseGroup = new THREE.Group();
     const roofGroup = new THREE.Group();
-    buildEnvironmentDiorama(environment, roofGroup, baseGroup);
+    buildEnvironmentDiorama(environment, roofGroup, baseGroup, envDisposables);
     scene.add(baseGroup);
     scene.add(roofGroup);
 
@@ -508,6 +650,7 @@ export const WwiiEnvironment3DViewer: React.FC<WwiiEnvironment3DViewerProps> = (
           else obj.material.dispose();
         }
       });
+      envDisposables.forEach((d) => d.dispose());
       envTex.dispose();
       roomEnv.dispose();
       pmrem.dispose();

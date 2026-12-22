@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildBroadleafTree, buildLayeredConifer, buildRainPuddle } from './envRealismUtils';
 
 export type T34EnvPresetId = 'eastern-winter' | 'european' | 'soviet-staging' | 'museum';
 
@@ -496,6 +497,25 @@ export function buildT34Environment(
     }
     rocks.instanceMatrix.needsUpdate = true;
     root.add(rocks);
+
+    // Varied birch & conifer groves flanking outdoor lanes
+    const isWin = envId === 'eastern-winter';
+    for (let i = 0; i < 8; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const tree =
+        i % 3 === 0
+          ? buildLayeredConifer(2100 + i * 19, { height: 6.6 + (i % 3) * 1.1, snowDusted: isWin })
+          : buildBroadleafTree(2200 + i * 23, {
+              height: 6.0 + (i % 3) * 0.9,
+              trunkColor: i % 2 === 0 ? 0xcac3b7 : 0x4b3b2c,
+              winterBare: isWin,
+            });
+      tree.position.set(side * (11.2 + (i % 3) * 4.2), 0, -25 + i * 7.4);
+      root.add(tree);
+    }
+    if (!isWin) {
+      root.add(buildRainPuddle(1.05, 1.85, 1.5, -6.2, 0.022));
+    }
   }
 
   return {

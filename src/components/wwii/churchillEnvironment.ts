@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildBroadleafTree, buildLayeredConifer, buildRainPuddle } from './envRealismUtils';
 
 export type ChurchillEnvPresetId =
   | 'western-europe'
@@ -464,6 +465,19 @@ export function buildChurchillEnvironment(
       beam.position.set(0, 9.6, bz);
       group.add(beam);
     });
+  }
+
+  if (presetId !== 'museum') {
+    for (let i = 0; i < 8; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const tree =
+        i % 2 === 0
+          ? buildBroadleafTree(4100 + i * 19, { height: 6.2 + (i % 3) * 1.0 })
+          : buildLayeredConifer(4200 + i * 29, { height: 6.8 + (i % 3) * 1.1 });
+      tree.position.set(side * (12.0 + (i % 3) * 3.8), 0, -24 + i * 7.0);
+      group.add(tree);
+    }
+    group.add(buildRainPuddle(1.15, 2.1, 1.5, 6.2, 0.024));
   }
 
   return {

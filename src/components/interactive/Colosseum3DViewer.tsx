@@ -34,6 +34,7 @@ import {
 import { cn } from '../../lib/utils';
 import { grantGrindOSXp } from '../../services/ecosystemService';
 import { createProceduralTextures } from './colosseumTextures';
+import { buildAncientRomanContext } from './romanContext';
 
 export type MonumentId = 'colosseum' | 'aqueduct' | 'tajmahal';
 type LightingMode = 'noon' | 'torchlight';
@@ -1649,14 +1650,10 @@ export const Colosseum3DViewer: React.FC<{
     travertineApron.receiveShadow = !isSoftwareGl;
     colosseumGroup.add(travertineApron);
 
-    // Earth plaza avenue leading into the East Triumphal Arch
-    const romanDirtRoadGeo = track(new THREE.CylinderGeometry(2.1, 2.35, 16, 16));
-    romanDirtRoadGeo.rotateZ(Math.PI / 2);
-    romanDirtRoadGeo.scale(1, 0.06, 1.15);
-    const romanDirtRoad = new THREE.Mesh(romanDirtRoadGeo, earthDirtMat);
-    romanDirtRoad.position.set(17.2, 0.04, 0.8);
-    romanDirtRoad.receiveShadow = !isSoftwareGl;
-    colosseumGroup.add(romanDirtRoad);
+    // Authentic Ancient Roman Urban Context (basalt Via Sacra/Triumphalis, Meta Sudans,
+    // Triumphal Arch, opus testaceum tabernae, terracotta insulae, umbrella pines & cypresses)
+    const romanContext = buildAncientRomanContext();
+    colosseumGroup.add(romanContext.group);
 
     // Torch braziers flanking the East approach & arena rim
     addBrazier(colosseumGroup, 15.8, 0.08, -1.35);
@@ -3097,6 +3094,7 @@ export const Colosseum3DViewer: React.FC<{
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
+      romanContext.dispose();
       textures.dispose();
       disposables.forEach((d) => d.dispose());
       envTarget.dispose();
@@ -3645,6 +3643,13 @@ export const Colosseum3DViewer: React.FC<{
                           <ArrowUpFromLine size={14} />
                           <span>{liftsDeployed ? 'Retract Lifts & Winches' : 'Deploy Lifts & Winches'}</span>
                         </button>
+                      </div>
+                      <div className="md:col-span-12 pt-2 border-t border-white/10 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] text-white/75">
+                        <span className="font-bold uppercase tracking-wider text-amber-300">Historical Basis:</span>
+                        <span><strong className="text-emerald-300">Surviving:</strong> Outer travertine shell, inner brick piers, hypogeum core</span>
+                        <span><strong className="text-sky-300">Archaeologically Supported:</strong> Basalt Via Sacra, Meta Sudans base, Triumphal Arch</span>
+                        <span><strong className="text-amber-200">Reconstructed:</strong> Arena floor, marble cavea, surrounding tabernae &amp; insulae</span>
+                        <span><strong className="text-slate-300">Uncertain:</strong> Velarium rigging detail &amp; timber lift count</span>
                       </div>
                     </>
                   ) : (

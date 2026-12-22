@@ -32,6 +32,8 @@ import { T34DiagramSvg, T34ZoneId } from './T34DiagramSvg';
 import { ShermanDiagramSvg, ShermanZoneId } from './ShermanDiagramSvg';
 import { ChurchillDiagramSvg, ChurchillZoneId } from './ChurchillDiagramSvg';
 import { ChihaDiagramSvg, ChihaZoneId } from './ChihaDiagramSvg';
+import { Is2DiagramSvg, Is2ZoneId } from './Is2DiagramSvg';
+import { PantherDiagramSvg, PantherZoneId } from './PantherDiagramSvg';
 
 const LazyTech3DViewer = lazy(() =>
   import('./WwiiTech3DViewer').then((m) => ({ default: m.WwiiTech3DViewer }))
@@ -53,6 +55,12 @@ const LazyChurchillViewer = lazy(() =>
 );
 const LazyChihaViewer = lazy(() =>
   import('./WwiiChihaViewer').then((m) => ({ default: m.WwiiChihaViewer }))
+);
+const LazyIs2Viewer = lazy(() =>
+  import('./WwiiIs2Viewer').then((m) => ({ default: m.WwiiIs2Viewer }))
+);
+const LazyPantherViewer = lazy(() =>
+  import('./WwiiPantherViewer').then((m) => ({ default: m.WwiiPantherViewer }))
 );
 
 const TIGER_COMP_TO_ZONE: Record<string, TigerZoneId> = {
@@ -109,6 +117,28 @@ const CHIHA_COMP_TO_ZONE: Record<string, ChihaZoneId> = {
   'chiha-wheels': 'chiha-wheels',
   'chiha-tracks': 'chiha-tracks',
   'chiha-engine': 'chiha-engine',
+};
+
+const IS2_COMP_TO_ZONE: Record<string, Is2ZoneId> = {
+  'is2-hull': 'is2-hull',
+  'is2-glacis': 'is2-glacis',
+  'is2-turret': 'is2-turret',
+  'is2-122mm': 'is2-122mm',
+  'is2-cupola': 'is2-cupola',
+  'is2-wheels': 'is2-wheels',
+  'is2-tracks': 'is2-tracks',
+  'is2-engine': 'is2-engine',
+};
+
+const PANTHER_COMP_TO_ZONE: Record<string, PantherZoneId> = {
+  'panther-hull': 'panther-hull',
+  'panther-glacis': 'panther-glacis',
+  'panther-turret': 'panther-turret',
+  'panther-kwk42': 'panther-kwk42',
+  'panther-cupola': 'panther-cupola',
+  'panther-wheels': 'panther-wheels',
+  'panther-tracks': 'panther-tracks',
+  'panther-engine': 'panther-engine',
 };
 
 interface WwiiTechMuseumProps {
@@ -583,6 +613,26 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                   focusRequestTick={focusRequestTick}
                   isDarkTheme={isDark}
                 />
+              ) : activeItem.id === 'is-2' ? (
+                <LazyIs2Viewer
+                  equipment={activeItem}
+                  selectedComponentId={selectedComponentId}
+                  onSelectComponent={handleSelectComponent}
+                  activePaintScheme={activePaint}
+                  onSelectPaintScheme={setActivePaint}
+                  focusRequestTick={focusRequestTick}
+                  isDarkTheme={isDark}
+                />
+              ) : activeItem.id === 'panther' ? (
+                <LazyPantherViewer
+                  equipment={activeItem}
+                  selectedComponentId={selectedComponentId}
+                  onSelectComponent={handleSelectComponent}
+                  activePaintScheme={activePaint}
+                  onSelectPaintScheme={setActivePaint}
+                  focusRequestTick={focusRequestTick}
+                  isDarkTheme={isDark}
+                />
               ) : (
                 <LazyTech3DViewer
                   equipment={activeItem}
@@ -612,7 +662,9 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                           activeItem.id === 't34' ||
                           activeItem.id === 'm4-sherman' ||
                           activeItem.id === 'churchill-tank' ||
-                          activeItem.id === 'type-97-chiha'
+                          activeItem.id === 'type-97-chiha' ||
+                          activeItem.id === 'is-2' ||
+                          activeItem.id === 'panther'
                         ? 'Armour Component Explorer & Orthographic Blueprint'
                         : 'Inspect Assemblies & Sub-Systems'}
                   </h3>
@@ -621,7 +673,9 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                     activeItem.id === 't34' ||
                     activeItem.id === 'm4-sherman' ||
                     activeItem.id === 'churchill-tank' ||
-                    activeItem.id === 'type-97-chiha') && (
+                    activeItem.id === 'type-97-chiha' ||
+                    activeItem.id === 'is-2' ||
+                    activeItem.id === 'panther') && (
                     <p className="text-xs opacity-70 mt-0.5">
                       Select any assembly below or click directly on the 3D model to highlight it, focus a close-up, and inspect its technical schematic.
                     </p>
@@ -633,7 +687,9 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                     activeItem.id === 't34' ||
                     activeItem.id === 'm4-sherman' ||
                     activeItem.id === 'churchill-tank' ||
-                    activeItem.id === 'type-97-chiha') &&
+                    activeItem.id === 'type-97-chiha' ||
+                    activeItem.id === 'is-2' ||
+                    activeItem.id === 'panther') &&
                     selectedComponentId && (
                       <button
                         type="button"
@@ -667,7 +723,9 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                     activeItem.id === 't34' ||
                     activeItem.id === 'm4-sherman' ||
                     activeItem.id === 'churchill-tank' ||
-                    activeItem.id === 'type-97-chiha';
+                    activeItem.id === 'type-97-chiha' ||
+                    activeItem.id === 'is-2' ||
+                    activeItem.id === 'panther';
                   const isHighlighted = isInteractiveModel
                     ? selectedComponentId === comp.id
                     : activeComponent?.id === comp.id;
@@ -695,7 +753,9 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                 activeItem.id === 't34' ||
                 activeItem.id === 'm4-sherman' ||
                 activeItem.id === 'churchill-tank' ||
-                activeItem.id === 'type-97-chiha' ? (
+                activeItem.id === 'type-97-chiha' ||
+                activeItem.id === 'is-2' ||
+                activeItem.id === 'panther' ? (
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start pt-1">
                     <div className="lg:col-span-6 p-4 rounded-xl bg-black/35 border border-white/10 space-y-3">
                       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -777,6 +837,39 @@ export const WwiiTechMuseum: React.FC<WwiiTechMuseumProps> = ({ initialEquipment
                           activeZone={SHERMAN_COMP_TO_ZONE[activeComponent.id]}
                           onSelectZone={(zone) => {
                             const matchedId = Object.entries(SHERMAN_COMP_TO_ZONE).find(
+                              ([, z]) => z === zone
+                            )?.[0];
+                            if (matchedId) handleSelectComponent(matchedId, true);
+                          }}
+                        />
+                      ) : activeItem.id === 'is-2' ? (
+                        <Is2DiagramSvg
+                          equipment={activeItem}
+                          activeZone={IS2_COMP_TO_ZONE[activeComponent.id]}
+                          onSelectZone={(zone) => {
+                            const matchedId = Object.entries(IS2_COMP_TO_ZONE).find(
+                              ([, z]) => z === zone
+                            )?.[0];
+                            if (matchedId) handleSelectComponent(matchedId, true);
+                          }}
+                        />
+                      ) : activeItem.id === 'panther' ? (
+                        <PantherDiagramSvg
+                          equipment={activeItem}
+                          activeZone={PANTHER_COMP_TO_ZONE[activeComponent.id]}
+                          onSelectZone={(zone) => {
+                            const matchedId = Object.entries(PANTHER_COMP_TO_ZONE).find(
+                              ([, z]) => z === zone
+                            )?.[0];
+                            if (matchedId) handleSelectComponent(matchedId, true);
+                          }}
+                        />
+                      ) : activeItem.id === 'type-97-chiha' ? (
+                        <ChihaDiagramSvg
+                          equipment={activeItem}
+                          activeZone={CHIHA_COMP_TO_ZONE[activeComponent.id]}
+                          onSelectZone={(zone) => {
+                            const matchedId = Object.entries(CHIHA_COMP_TO_ZONE).find(
                               ([, z]) => z === zone
                             )?.[0];
                             if (matchedId) handleSelectComponent(matchedId, true);
