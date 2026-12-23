@@ -200,11 +200,88 @@ export interface UserCreditsState {
   creditsUsed: number;
 }
 
+export type RoundtableMode = 'open' | 'debate' | 'disagreement' | 'philosophical' | 'directed';
+
+export type RoundtableSpeakerTarget = 'both' | 'a' | 'b';
+
+export type RoundtableIntent = 'discuss' | 'continue' | 'respond' | 'challenge' | 'clarify';
+
+export type RoundtableTurnKind = 'opening' | 'response' | 'rebuttal' | 'synthesis' | 'direct_answer';
+
+export type RoundtableSpeakerState = 'standby' | 'preparing' | 'speaking' | 'waiting' | 'finished';
+
 export interface RoundtableTurn {
   speakerId: string;
   speakerName: string;
   message: string;
+  mode?: RoundtableMode;
+  turnKind?: RoundtableTurnKind;
+  wordCount?: number;
+  slot?: 'a' | 'b';
 }
+
+export type RoundtableStreamEvent =
+  | {
+      type: 'session_start';
+      mode: RoundtableMode;
+      target: RoundtableSpeakerTarget;
+      turnOrder: Array<'a' | 'b'>;
+    }
+  | {
+      type: 'speaker_preparing';
+      slot: 'a' | 'b';
+      speakerId: string;
+      speakerName: string;
+      turnKind: RoundtableTurnKind;
+    }
+  | {
+      type: 'speaker_start';
+      slot: 'a' | 'b';
+      speakerId: string;
+      speakerName: string;
+      turnKind: RoundtableTurnKind;
+      model: string;
+    }
+  | {
+      type: 'chunk';
+      slot: 'a' | 'b';
+      speakerId: string;
+      delta: string;
+      text: string;
+    }
+  | {
+      type: 'speaker_replace';
+      slot: 'a' | 'b';
+      speakerId: string;
+      text: string;
+      reason: 'quality_refinement' | 'deduplication';
+    }
+  | {
+      type: 'speaker_done';
+      slot: 'a' | 'b';
+      speakerId: string;
+      speakerName: string;
+      turnKind: RoundtableTurnKind;
+      message: string;
+      wordCount: number;
+      model: string;
+    }
+  | {
+      type: 'round_complete';
+      turns: RoundtableTurn[];
+      mode: RoundtableMode;
+      target: RoundtableSpeakerTarget;
+      turnOrder: Array<'a' | 'b'>;
+      model: string;
+      latencyMs: number;
+    }
+  | {
+      type: 'error';
+      error: string;
+      code?: string;
+      retryable?: boolean;
+      slot?: 'a' | 'b';
+    };
 
 export interface WhatIfTimelineStage {
   timeframe: string;

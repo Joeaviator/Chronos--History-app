@@ -10,6 +10,7 @@ import {
   handleHealth,
   handleMuseumStory,
   handleRoundtable,
+  handleRoundtableStream,
   handleScholarAnalyzeSource,
   handleScholarStudyPack,
   handleVisualizerMetadata,
@@ -71,6 +72,10 @@ async function startServer() {
 
   app.post('/api/roundtable', async (req: Request, res: Response) => {
     await handleRoundtable(req, res);
+  });
+
+  app.post('/api/roundtable/stream', async (req: Request, res: Response) => {
+    await handleRoundtableStream(req, res);
   });
 
   app.post('/api/what-if', async (req: Request, res: Response) => {

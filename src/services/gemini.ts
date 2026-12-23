@@ -1,4 +1,13 @@
-import { PrimarySourceAnalysis, RoundtableTurn, ScholarStudyPack, WhatIfScenario } from '../types';
+import {
+  PrimarySourceAnalysis,
+  RoundtableIntent,
+  RoundtableMode,
+  RoundtableSpeakerTarget,
+  RoundtableStreamEvent,
+  RoundtableTurn,
+  ScholarStudyPack,
+  WhatIfScenario,
+} from '../types';
 
 export type ConnectionState = 'connected' | 'connecting' | 'retrying' | 'error';
 
@@ -478,25 +487,35 @@ export interface RoundtableParticipantPayload {
   id: string;
   name: string;
   period: string;
+  category?: string;
+  description?: string;
+  personalityTraits?: string[];
   systemPrompt: string;
 }
 
 export interface RoundtableHistoryPayload {
   role: 'user' | 'model';
+  speakerId?: string;
   speakerName?: string;
   text: string;
 }
 
-export async function sendRoundtableMessage(options: {
+export interface RoundtableRequestOptions {
   figureA: RoundtableParticipantPayload;
   figureB: RoundtableParticipantPayload;
   message: string;
+  mode?: RoundtableMode;
+  target?: RoundtableSpeakerTarget;
+  intent?: RoundtableIntent;
+  lastSpeakerSlot?: 'a' | 'b' | null;
   history?: RoundtableHistoryPayload[];
-}): Promise<RoundtableTurn[]> {
+}
+
+export async function sendRoundtableMessage(options: RoundtableRequestOptions): Promise<RoundtableTurn[]> {
   let lastError: ChatApiError | null = null;
 
   for (let attempt = 1; attempt <= MAX_CLIENT_ATTEMPTS; attempt++) {
-    const { signal: attemptSignal, cleanup, didTimeout } = createAttemptSignal(CLIENT_TIMEOUT_MS);
+    const { signal: attemptSignal, cleanup, didTimeout } = createAttemptSignal(60000);
     try {
       const response = await fetch('/api/roundtable', {
         method: 'POST',
@@ -540,6 +559,125 @@ export async function sendRoundtableMessage(options: {
   }
 
   throw lastError ?? new ChatApiError('Unable to reach Roundtable relay.', 503, 'ROUNDTABLE_ERROR', true);
+}
+
+export async function streamRoundtableExchange(
+  options: RoundtableRequestOptions & {
+    signal?: AbortSignal;
+    onEvent: (event: RoundtableStreamEvent) => void;
+  }
+): Promise<{ turns: RoundtableTurn[]; aborted: boolean }> {
+  const { signal, onEvent, ...payload } = options;
+
+  const response = await fetch('/api/roundtable/stream', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+    },
+    body: JSON.stringify(payload),
+    signal,
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+  if (isHtmlContentType(contentType)) {
+    throw new ChatApiError(
+      'Chronos Roundtable streaming route is unavailable on this deployment.',
+      502,
+      'API_ROUTE_UNAVAILABLE',
+      false
+    );
+  }
+
+  // Graceful fallback if an intermediary returns JSON instead of SSE
+  if (!contentType.includes('text/event-stream') || !response.body) {
+    const data = await response.json();
+    const turns = Array.isArray(data?.turns) ? (data.turns as RoundtableTurn[]) : [];
+    if (!turns.length) {
+      throw new ChatApiError('Incomplete roundtable response.', 502, 'EMPTY_RESPONSE', true);
+    }
+    onEvent({
+      type: 'round_complete',
+      turns,
+      mode: data.mode || payload.mode || 'open',
+      target: data.target || payload.target || 'both',
+      turnOrder: data.turnOrder || turns.map((t, i) => t.slot || (i === 0 ? 'a' : 'b')),
+      model: data.model || 'roundtable',
+      latencyMs: data.latencyMs || 0,
+    });
+    return { turns, aborted: false };
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let finalTurns: RoundtableTurn[] = [];
+  let streamError: ChatApiError | null = null;
+
+  const processLine = (line: string) => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) return;
+    const jsonText = trimmed.slice(5).trim();
+    if (!jsonText) return;
+    let parsed: RoundtableStreamEvent;
+    try {
+      parsed = JSON.parse(jsonText) as RoundtableStreamEvent;
+    } catch {
+      return;
+    }
+    if (parsed.type === 'round_complete') {
+      finalTurns = parsed.turns;
+    } else if (parsed.type === 'error') {
+      streamError = new ChatApiError(
+        parsed.error || 'Roundtable connection interrupted.',
+        502,
+        parsed.code || 'ROUNDTABLE_STREAM_ERROR',
+        Boolean(parsed.retryable)
+      );
+    }
+    onEvent(parsed);
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const chunks = buffer.split('\n\n');
+      buffer = chunks.pop() || '';
+      for (const block of chunks) {
+        for (const line of block.split('\n')) {
+          processLine(line);
+        }
+      }
+    }
+    if (buffer.trim()) {
+      for (const line of buffer.split('\n')) {
+        processLine(line);
+      }
+    }
+  } catch (err: any) {
+    if (signal?.aborted || err?.name === 'AbortError') {
+      return { turns: finalTurns, aborted: true };
+    }
+    throw normalizeClientError(err, false);
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // ignore
+    }
+  }
+
+  if (streamError) {
+    throw streamError;
+  }
+
+  return { turns: finalTurns, aborted: Boolean(signal?.aborted) };
 }
 
 export async function generateWhatIfSimulation(options: {

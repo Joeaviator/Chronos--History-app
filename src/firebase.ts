@@ -16,6 +16,8 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore,
+  initializeFirestore,
+  type Firestore,
   doc,
   getDoc,
   setDoc,
@@ -37,7 +39,28 @@ import {
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+function createFirestoreInstance(): Firestore {
+  if (typeof window !== 'undefined') {
+    try {
+      // Long-polling prevents 10-second WebChannel stream stalls behind preview iframes,
+      // proxies, VPNs, and restrictive firewalls while targeting the explicit named database.
+      return initializeFirestore(
+        app,
+        {
+          experimentalForceLongPolling: true,
+          experimentalLongPollingOptions: { timeoutSeconds: 20 },
+        },
+        firebaseConfig.firestoreDatabaseId
+      );
+    } catch {
+      return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    }
+  }
+  return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+}
+
+export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 
 // Explicitly persist Passport/Firebase Auth session across page refreshes
@@ -100,25 +123,53 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
 }
 
 // Test Connection
+let connectionCheckInFlight = false;
 async function testConnection() {
+  if (connectionCheckInFlight) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => {
+        void testConnection();
+      }, { once: true });
+    }
+    return;
+  }
+
+  connectionCheckInFlight = true;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
     console.log('Firebase connection successful.');
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+    const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+    const isOfflineLike = msg.includes('the client is offline') || msg.includes('could not reach cloud firestore');
+    if (isOfflineLike) {
+      await new Promise((resolve) => setTimeout(resolve, 2500));
       try {
         await getDocFromServer(doc(db, 'test', 'connection'));
         console.log('Firebase connection successful.');
+        return;
       } catch (retryError) {
-        if (retryError instanceof Error && retryError.message.includes('the client is offline')) {
-          console.error('Firebase Connection Error: The client is offline. Verify Project ID, API Key, and Firestore Database ID.');
+        const retryMsg = retryError instanceof Error ? retryError.message.toLowerCase() : String(retryError).toLowerCase();
+        if (retryMsg.includes('the client is offline') || retryMsg.includes('could not reach cloud firestore')) {
+          try {
+            const probeUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(firebaseConfig.projectId)}/databases/${encodeURIComponent(firebaseConfig.firestoreDatabaseId)}/documents/test/connection?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+            const probeRes = await fetch(probeUrl);
+            if (probeRes.status === 200 || probeRes.status === 404) {
+              console.warn('Firestore real-time channel is slow to connect; database configuration is valid and reachable.');
+            } else {
+              console.error(`Firebase Connection Error: Database check returned HTTP ${probeRes.status}. Verify Project ID, API Key, and Firestore Database ID.`);
+            }
+          } catch {
+            console.warn('Firestore backend temporarily unreachable from this browser session. Operating in offline mode until connectivity returns.');
+          }
         }
       }
     }
+  } finally {
+    connectionCheckInFlight = false;
   }
 }
-testConnection();
+void testConnection();
 
 export {
   doc,

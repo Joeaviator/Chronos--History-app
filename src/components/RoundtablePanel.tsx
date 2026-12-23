@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { motion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   Users,
   Crown,
@@ -7,7 +7,6 @@ import {
   LogIn,
   Sparkles,
   Send,
-  Loader2,
   Copy,
   Check,
   Download,
@@ -18,13 +17,28 @@ import {
   Volume2,
   Square,
   GraduationCap,
+  Scale,
+  Flame,
+  Compass,
+  MessageSquare,
+  HelpCircle,
+  StopCircle,
+  ArrowRight,
+  Info,
 } from 'lucide-react';
 import { useApp } from './Layout';
 import { cn } from '../lib/utils';
 import { HISTORICAL_FIGURES } from '../constants';
 import { PLAN_LIMITS } from '../services/atlasService';
 import { grantGrindOSXp } from '../services/ecosystemService';
-import { sendRoundtableMessage } from '../services/gemini';
+import { streamRoundtableExchange } from '../services/gemini';
+import {
+  RoundtableIntent,
+  RoundtableMode,
+  RoundtableSpeakerState,
+  RoundtableSpeakerTarget,
+  RoundtableTurnKind,
+} from '../types';
 import {
   StudyTranscriptMessage,
   buildRoundtableMarkdown,
@@ -37,6 +51,10 @@ interface RoundtableEntry extends StudyTranscriptMessage {
   speakerId?: string;
   avatar?: string;
   slot?: 'user' | 'a' | 'b';
+  mode?: RoundtableMode;
+  turnKind?: RoundtableTurnKind;
+  wordCount?: number;
+  streaming?: boolean;
 }
 
 const FEATURED_MATCHUPS = [
@@ -46,31 +64,107 @@ const FEATURED_MATCHUPS = [
   { label: 'Science & Invention', a: 'turing', b: 'tesla' },
 ];
 
-const DEBATE_STARTERS = [
-  'Which invention or decision from your eras changed human history the most?',
-  'Do bold risks or careful long-term planning decide who wins history?',
-  'If both of you teamed up on one challenge today, what would each of you lead?',
+const DISCUSSION_MODES: Array<{
+  id: RoundtableMode;
+  label: string;
+  hint: string;
+  icon: React.FC<{ size?: number; className?: string }>;
+}> = [
+  {
+    id: 'open',
+    label: 'Open',
+    hint: 'Independent perspectives developing ideas together',
+    icon: MessageSquare,
+  },
+  {
+    id: 'debate',
+    label: 'Debate',
+    hint: 'Structured arguments and reasoned rebuttals',
+    icon: Scale,
+  },
+  {
+    id: 'disagreement',
+    label: 'Disagreement',
+    hint: 'Principled clashes of worldview and values',
+    icon: Flame,
+  },
+  {
+    id: 'philosophical',
+    label: 'Philosophical',
+    hint: 'Deep inquiry into ethics, power, and meaning',
+    icon: Compass,
+  },
+  {
+    id: 'directed',
+    label: 'Direct Q&A',
+    hint: 'Focused answers to your exact question',
+    icon: HelpCircle,
+  },
 ];
 
-function renderFormattedText(text: string): React.ReactNode {
+const TURN_KIND_LABELS: Record<RoundtableTurnKind, string> = {
+  opening: 'Opening Position',
+  response: 'Independent Response',
+  rebuttal: 'Rebuttal',
+  synthesis: 'Continuation',
+  direct_answer: 'Direct Answer',
+};
+
+const SPEAKER_STATE_LABELS: Record<RoundtableSpeakerState, string> = {
+  standby: 'Standby',
+  preparing: 'Preparing',
+  speaking: 'Speaking',
+  waiting: 'Waiting',
+  finished: 'Finished',
+};
+
+const DEBATE_STARTERS = [
+  'What separates legitimate leadership from coercion or tyranny in your era—and who paid the price for it?',
+  'Do bold risks or patient institutions shape the lasting fate of civilizations?',
+  'Which belief, law, or scientific breakthrough from your world was most misunderstood by your contemporaries?',
+];
+
+function shortName(fullName: string): string {
+  const first = fullName.trim().split(/\s+/)[0] || fullName;
+  return first.length > 14 ? first.slice(0, 14) : first;
+}
+
+function renderInlineFormatting(text: string): React.ReactNode {
   const parts = text.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g);
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
-        <strong key={idx} className="font-extrabold">
+        <strong key={idx} className="font-bold text-white">
           {part.slice(2, -2)}
         </strong>
       );
     }
     if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
       return (
-        <strong key={idx} className="font-extrabold">
+        <em key={idx} className="italic opacity-95">
           {part.slice(1, -1)}
-        </strong>
+        </em>
       );
     }
     return <React.Fragment key={idx}>{part}</React.Fragment>;
   });
+}
+
+function renderParagraphs(text: string): React.ReactNode {
+  const paragraphs = text
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (paragraphs.length === 0) return null;
+  return (
+    <div className="space-y-3.5">
+      {paragraphs.map((para, idx) => (
+        <p key={idx} className="leading-[1.72] text-[14.5px] md:text-[15px] tracking-[0.005em]">
+          {renderInlineFormatting(para)}
+        </p>
+      ))}
+    </div>
+  );
 }
 
 export const RoundtablePanel: React.FC = () => {
@@ -78,13 +172,22 @@ export const RoundtablePanel: React.FC = () => {
 
   const [figureAId, setFigureAId] = useState<string>(HISTORICAL_FIGURES[0]?.id || 'cleopatra');
   const [figureBId, setFigureBId] = useState<string>(HISTORICAL_FIGURES[1]?.id || 'caesar');
+  const [discussionMode, setDiscussionMode] = useState<RoundtableMode>('debate');
+  const [speakerTarget, setSpeakerTarget] = useState<RoundtableSpeakerTarget>('both');
   const [threadsByPair, setThreadsByPair] = useState<Record<string, RoundtableEntry[]>>({});
   const [input, setInput] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [speakerStates, setSpeakerStates] = useState<{
+    a: RoundtableSpeakerState;
+    b: RoundtableSpeakerState;
+  }>({ a: 'standby', b: 'standby' });
+  const [activeTurnLabel, setActiveTurnLabel] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const userScrolledUpRef = useRef(false);
 
   const figureA = HISTORICAL_FIGURES.find((f) => f.id === figureAId) || HISTORICAL_FIGURES[0];
   const figureB =
@@ -94,20 +197,36 @@ export const RoundtablePanel: React.FC = () => {
 
   const pairKey = `${figureA.id}__${figureB.id}`;
   const messages = threadsByPair[pairKey] || [];
+  const lastBotMessage = [...messages].reverse().find((m) => m.slot === 'a' || m.slot === 'b');
+  const activeModeMeta = DISCUSSION_MODES.find((m) => m.id === discussionMode) || DISCUSSION_MODES[0];
 
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
+    if (!scrollRef.current || userScrolledUpRef.current) return;
+    scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages, isSending, pairKey]);
 
   useEffect(() => {
+    // Switching panelists cancels any active stream and resets stage states cleanly
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setIsSending(false);
+    setSpeakerStates({ a: 'standby', b: 'standby' });
+    setActiveTurnLabel(null);
     setSpeakingMsgId(null);
+    userScrolledUpRef.current = false;
     stopSpeechNarration();
     return () => {
+      abortRef.current?.abort();
       stopSpeechNarration();
     };
   }, [pairKey]);
+
+  const handleScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    userScrolledUpRef.current = distanceFromBottom > 140;
+  };
 
   const handleToggleSpeech = (msg: RoundtableEntry) => {
     if (speakingMsgId === msg.id) {
@@ -117,10 +236,25 @@ export const RoundtablePanel: React.FC = () => {
     }
     setSpeakingMsgId(msg.id);
     speakHistoricalReply(msg.text, {
-      pitch: msg.slot === 'a' ? 1.04 : 0.96,
+      pitch: msg.slot === 'a' ? 1.03 : 0.95,
       onEnd: () => setSpeakingMsgId((prev) => (prev === msg.id ? null : prev)),
       onError: () => setSpeakingMsgId((prev) => (prev === msg.id ? null : prev)),
     });
+  };
+
+  const handleStopStream = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setIsSending(false);
+    setActiveTurnLabel(null);
+    setThreadsByPair((prev) => ({
+      ...prev,
+      [pairKey]: (prev[pairKey] || []).map((m) => (m.streaming ? { ...m, streaming: false } : m)),
+    }));
+    setSpeakerStates((prev) => ({
+      a: prev.a === 'speaking' || prev.a === 'preparing' || prev.a === 'waiting' ? 'finished' : prev.a,
+      b: prev.b === 'speaking' || prev.b === 'preparing' || prev.b === 'waiting' ? 'finished' : prev.b,
+    }));
   };
 
   const handleQuizDebate = () => {
@@ -162,84 +296,286 @@ export const RoundtablePanel: React.FC = () => {
     setErrorMsg(null);
   };
 
-  const handleSend = async (textOverride?: string) => {
-    const raw = typeof textOverride === 'string' ? textOverride : input;
-    const clean = raw.trim();
-    if (!clean || isSending || !hasProAccess) return;
+  const runExchange = async (params: {
+    text?: string;
+    target?: RoundtableSpeakerTarget;
+    intent?: RoundtableIntent;
+    mode?: RoundtableMode;
+    moderatorLabel?: string;
+    addUserBubble?: boolean;
+  }) => {
+    if (isSending || !hasProAccess) return;
 
-    if (typeof textOverride !== 'string') setInput('');
+    const intent = params.intent || 'discuss';
+    const target = params.target || speakerTarget;
+    const mode = params.mode || discussionMode;
+    const clean = (params.text ?? '').trim();
+
+    if (!clean && intent === 'discuss') return;
+    if (!clean && intent !== 'discuss' && messages.length === 0) return;
+
     setErrorMsg(null);
-
-    const userEntry: RoundtableEntry = {
-      id: `rt-usr-${Date.now()}`,
-      role: 'user',
-      senderName: 'You (Moderator)',
-      text: clean,
-      slot: 'user',
-      status: 'sent',
-    };
+    userScrolledUpRef.current = false;
 
     const existingThread = threadsByPair[pairKey] || [];
-    const nextThreadBeforeReply = [...existingThread, userEntry];
-    setThreadsByPair((prev) => ({
-      ...prev,
-      [pairKey]: nextThreadBeforeReply,
-    }));
+    const lastSlot =
+      lastBotMessage?.slot === 'a' || lastBotMessage?.slot === 'b' ? lastBotMessage.slot : null;
 
+    let displayUserText = clean;
+    if (!displayUserText && intent !== 'discuss') {
+      const targetName =
+        target === 'a'
+          ? figureA.name
+          : target === 'b'
+            ? figureB.name
+            : `${figureA.name} & ${figureB.name}`;
+      if (intent === 'continue') displayUserText = `Continue the discussion (${targetName}).`;
+      else if (intent === 'respond') displayUserText = `Invite ${targetName} to respond.`;
+      else if (intent === 'challenge') displayUserText = `Challenge the previous argument (${targetName}).`;
+      else displayUserText = `Clarify with deeper context (${targetName}).`;
+    }
+
+    const shouldAddUser = params.addUserBubble !== false;
+    const userEntry: RoundtableEntry | null = shouldAddUser
+      ? {
+          id: `rt-usr-${Date.now()}`,
+          role: 'user',
+          senderName: params.moderatorLabel || 'You (Moderator)',
+          text: displayUserText,
+          slot: 'user',
+          status: 'sent',
+        }
+      : null;
+
+    const nextThread = userEntry ? [...existingThread, userEntry] : [...existingThread];
+    if (userEntry) {
+      setThreadsByPair((prev) => ({
+        ...prev,
+        [pairKey]: nextThread,
+      }));
+    }
+
+    const controller = new AbortController();
+    abortRef.current = controller;
     setIsSending(true);
+    setSpeakerStates({
+      a: target === 'a' ? 'preparing' : target === 'both' ? 'waiting' : 'standby',
+      b: target === 'b' ? 'preparing' : target === 'both' ? 'waiting' : 'standby',
+    });
+
+    const activeMessageIds: Partial<Record<'a' | 'b', string>> = {};
+    let hasAwardedXp = false;
+
     try {
       const historyPayload = existingThread.map((m) => ({
         role: m.role === 'user' ? ('user' as const) : ('model' as const),
+        speakerId: m.speakerId,
         speakerName: m.senderName,
         text: m.text,
       }));
 
-      const turns = await sendRoundtableMessage({
+      const result = await streamRoundtableExchange({
         figureA: {
           id: figureA.id,
           name: figureA.name,
           period: figureA.period,
+          category: figureA.category,
+          description: figureA.description,
+          personalityTraits: figureA.personalityTraits,
           systemPrompt: figureA.systemPrompt,
         },
         figureB: {
           id: figureB.id,
           name: figureB.name,
           period: figureB.period,
+          category: figureB.category,
+          description: figureB.description,
+          personalityTraits: figureB.personalityTraits,
           systemPrompt: figureB.systemPrompt,
         },
         message: clean,
+        mode,
+        target,
+        intent,
+        lastSpeakerSlot: lastSlot,
         history: historyPayload,
+        signal: controller.signal,
+        onEvent: (event) => {
+          if (event.type === 'session_start') {
+            const first = event.turnOrder[0];
+            const second = event.turnOrder[1];
+            setSpeakerStates({
+              a: first === 'a' ? 'preparing' : second === 'a' ? 'waiting' : 'standby',
+              b: first === 'b' ? 'preparing' : second === 'b' ? 'waiting' : 'standby',
+            });
+            return;
+          }
+
+          if (event.type === 'speaker_preparing') {
+            setActiveTurnLabel(`${event.speakerName} is formulating a response…`);
+            setSpeakerStates((prev) => ({
+              ...prev,
+              [event.slot]: 'preparing',
+            }));
+            return;
+          }
+
+          if (event.type === 'speaker_start') {
+            const figure = event.slot === 'a' ? figureA : figureB;
+            const msgId = `rt-bot-${Date.now()}-${event.slot}`;
+            activeMessageIds[event.slot] = msgId;
+            setActiveTurnLabel(`${event.speakerName} · ${TURN_KIND_LABELS[event.turnKind] || 'Speaking'}`);
+            setSpeakerStates((prev) => ({
+              ...prev,
+              [event.slot]: 'speaking',
+            }));
+
+            const placeholder: RoundtableEntry = {
+              id: msgId,
+              role: 'bot',
+              senderName: figure.name,
+              speakerId: figure.id,
+              avatar: figure.avatar,
+              text: '',
+              slot: event.slot,
+              mode,
+              turnKind: event.turnKind,
+              status: 'sent',
+              streaming: true,
+            };
+
+            setThreadsByPair((prev) => ({
+              ...prev,
+              [pairKey]: [...(prev[pairKey] || nextThread), placeholder],
+            }));
+            return;
+          }
+
+          if (event.type === 'chunk') {
+            const msgId = activeMessageIds[event.slot];
+            if (!msgId) return;
+            setThreadsByPair((prev) => ({
+              ...prev,
+              [pairKey]: (prev[pairKey] || []).map((m) =>
+                m.id === msgId ? { ...m, text: event.text, streaming: true } : m
+              ),
+            }));
+            return;
+          }
+
+          if (event.type === 'speaker_replace') {
+            const msgId = activeMessageIds[event.slot];
+            if (!msgId) return;
+            setThreadsByPair((prev) => ({
+              ...prev,
+              [pairKey]: (prev[pairKey] || []).map((m) =>
+                m.id === msgId ? { ...m, text: event.text, streaming: true } : m
+              ),
+            }));
+            return;
+          }
+
+          if (event.type === 'speaker_done') {
+            const figure = event.slot === 'a' ? figureA : figureB;
+            const msgId = activeMessageIds[event.slot] || `rt-bot-${Date.now()}-${event.slot}`;
+            activeMessageIds[event.slot] = msgId;
+
+            setThreadsByPair((prev) => {
+              const list = prev[pairKey] || nextThread;
+              const exists = list.some((m) => m.id === msgId);
+              if (exists) {
+                return {
+                  ...prev,
+                  [pairKey]: list.map((m) =>
+                    m.id === msgId
+                      ? {
+                          ...m,
+                          text: event.message,
+                          turnKind: event.turnKind,
+                          wordCount: event.wordCount,
+                          streaming: false,
+                        }
+                      : m
+                  ),
+                };
+              }
+              return {
+                ...prev,
+                [pairKey]: [
+                  ...list,
+                  {
+                    id: msgId,
+                    role: 'bot',
+                    senderName: figure.name,
+                    speakerId: figure.id,
+                    avatar: figure.avatar,
+                    text: event.message,
+                    slot: event.slot,
+                    mode,
+                    turnKind: event.turnKind,
+                    wordCount: event.wordCount,
+                    status: 'sent',
+                    streaming: false,
+                  },
+                ],
+              };
+            });
+
+            setSpeakerStates((prev) => ({
+              ...prev,
+              [event.slot]: 'finished',
+            }));
+            return;
+          }
+
+          if (event.type === 'round_complete') {
+            if (!hasAwardedXp && event.turns.length > 0) {
+              hasAwardedXp = true;
+              grantGrindOSXp({
+                category: 'knowledge',
+                baseXp: event.turns.length > 1 ? 35 : 20,
+                label: `Roundtable (${activeModeMeta.label}): ${figureA.name} & ${figureB.name}`,
+              }).catch(() => {});
+            }
+          }
+        },
       });
 
-      const botEntries: RoundtableEntry[] = turns.map((t, idx) => {
-        const isA = t.speakerId === figureA.id;
-        const matched = isA ? figureA : figureB;
-        return {
-          id: `rt-bot-${Date.now()}-${idx}`,
-          role: 'bot',
-          senderName: matched.name,
-          speakerId: matched.id,
-          avatar: matched.avatar,
-          text: t.message,
-          slot: isA ? 'a' : 'b',
-          status: 'sent',
-        };
-      });
-
+      if (!result.aborted) {
+        setActiveTurnLabel(null);
+      }
+    } catch (err: any) {
+      if (!controller.signal.aborted) {
+        setErrorMsg(err?.message || 'Unable to connect the panelists right now. Try again.');
+      }
+      setSpeakerStates((prev) => ({
+        a: prev.a === 'speaking' || prev.a === 'preparing' || prev.a === 'waiting' ? 'standby' : prev.a,
+        b: prev.b === 'speaking' || prev.b === 'preparing' || prev.b === 'waiting' ? 'standby' : prev.b,
+      }));
       setThreadsByPair((prev) => ({
         ...prev,
-        [pairKey]: [...(prev[pairKey] || nextThreadBeforeReply), ...botEntries],
+        [pairKey]: (prev[pairKey] || []).map((m) => (m.streaming ? { ...m, streaming: false } : m)),
       }));
-      grantGrindOSXp({
-        category: 'knowledge',
-        baseXp: 30,
-        label: `Roundtable Debate: ${figureA.name} vs ${figureB.name}`,
-      }).catch(() => {});
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Unable to connect both panelists right now. Try again.');
     } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
       setIsSending(false);
+      setActiveTurnLabel(null);
     }
+  };
+
+  const handleSend = async (textOverride?: string) => {
+    const raw = typeof textOverride === 'string' ? textOverride : input;
+    const clean = raw.trim();
+    if (!clean || isSending || !hasProAccess) return;
+    if (typeof textOverride !== 'string') setInput('');
+    await runExchange({
+      text: clean,
+      target: speakerTarget,
+      intent: 'discuss',
+      mode: discussionMode,
+    });
   };
 
   const handleCopy = async () => {
@@ -252,6 +588,33 @@ export const RoundtablePanel: React.FC = () => {
     } catch {
       downloadRoundtableMarkdown(figureA.name, figureB.name, messages);
     }
+  };
+
+  const renderStateBadge = (state: RoundtableSpeakerState, slot: 'a' | 'b') => {
+    const accent = slot === 'a' ? 'cyan' : 'amber';
+    const styles: Record<RoundtableSpeakerState, string> = {
+      standby: 'bg-white/5 border-white/10 text-white/50',
+      preparing:
+        accent === 'cyan'
+          ? 'bg-cyan-500/15 border-cyan-400/40 text-cyan-200'
+          : 'bg-amber-500/15 border-amber-400/40 text-amber-200',
+      speaking:
+        accent === 'cyan'
+          ? 'bg-cyan-400 text-black border-cyan-300 shadow-[0_0_16px_rgba(34,211,238,0.45)]'
+          : 'bg-amber-400 text-black border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.45)]',
+      waiting: 'bg-white/5 border-white/15 text-white/65',
+      finished: 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200',
+    };
+    return (
+      <span
+        className={cn(
+          'px-2 py-0.5 rounded-full border text-[9px] font-black uppercase tracking-wider transition-all duration-300',
+          styles[state]
+        )}
+      >
+        {SPEAKER_STATE_LABELS[state]}
+      </span>
+    );
   };
 
   if (!hasProAccess) {
@@ -279,7 +642,7 @@ export const RoundtablePanel: React.FC = () => {
                 </span>
               </div>
               <p className="text-sm opacity-75">
-                Put any two historical icons in one room and moderate their live debate.
+                Convene any two independent historical minds for deep, moderated discussion.
               </p>
             </div>
           </div>
@@ -350,7 +713,7 @@ export const RoundtablePanel: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-5">
-      {/* Matchup Builder */}
+      {/* Matchup Builder & Discussion Mode */}
       <div
         className={cn(
           'p-5 rounded-3xl border space-y-4',
@@ -365,7 +728,7 @@ export const RoundtablePanel: React.FC = () => {
               <Crown size={11} />
               Roundtable Pro
             </span>
-            <span className="text-xs opacity-65">Pick any 2 panelists to debate your prompt</span>
+            <span className="text-xs opacity-65">You control who speaks, when, and in what format</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {FEATURED_MATCHUPS.map((m) => (
@@ -391,19 +754,44 @@ export const RoundtablePanel: React.FC = () => {
           </div>
         </div>
 
+        {/* Panelist Portrait Cards with Live Speaker States */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Panelist A */}
-          <div className="p-3.5 rounded-2xl border border-cyan-500/30 bg-cyan-950/20 flex items-center gap-3">
-            <img
-              src={figureA.avatar}
-              alt={figureA.name}
-              className="w-12 h-12 rounded-xl object-cover border border-cyan-400/60 shrink-0"
-              referrerPolicy="no-referrer"
-            />
-            <div className="flex-1 min-w-0">
-              <label className="text-[10px] font-black uppercase tracking-widest text-cyan-300 block mb-1">
-                Panelist A
-              </label>
+          <motion.div
+            animate={{
+              scale: speakerStates.a === 'speaking' ? 1.012 : 1,
+              opacity: isSending && speakerStates.a === 'waiting' ? 0.72 : 1,
+            }}
+            transition={{ duration: 0.35, ease: 'easeOut' }}
+            className={cn(
+              'p-3.5 rounded-2xl border flex items-center gap-3.5 transition-all duration-300',
+              speakerStates.a === 'speaking'
+                ? 'border-cyan-400/80 bg-cyan-950/45 shadow-[0_0_24px_rgba(34,211,238,0.18)]'
+                : speakerStates.a === 'preparing'
+                  ? 'border-cyan-400/50 bg-cyan-950/30'
+                  : 'border-cyan-500/30 bg-cyan-950/20'
+            )}
+          >
+            <div className="relative shrink-0">
+              <img
+                src={figureA.avatar}
+                alt={figureA.name}
+                className={cn(
+                  'w-14 h-14 rounded-xl object-cover border-2 transition-all duration-300',
+                  speakerStates.a === 'speaking'
+                    ? 'border-cyan-300 shadow-[0_0_16px_rgba(34,211,238,0.5)]'
+                    : 'border-cyan-400/50'
+                )}
+                referrerPolicy="no-referrer"
+              />
+            </div>
+            <div className="flex-1 min-w-0 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[10px] font-black uppercase tracking-widest text-cyan-300">
+                  Panelist A
+                </label>
+                {renderStateBadge(speakerStates.a, 'a')}
+              </div>
               <select
                 value={figureA.id}
                 onChange={(e) => handleSelectA(e.target.value)}
@@ -416,20 +804,44 @@ export const RoundtablePanel: React.FC = () => {
                 ))}
               </select>
             </div>
-          </div>
+          </motion.div>
 
           {/* Panelist B */}
-          <div className="p-3.5 rounded-2xl border border-amber-500/30 bg-amber-950/20 flex items-center gap-3">
-            <img
-              src={figureB.avatar}
-              alt={figureB.name}
-              className="w-12 h-12 rounded-xl object-cover border border-amber-400/60 shrink-0"
-              referrerPolicy="no-referrer"
-            />
-            <div className="flex-1 min-w-0">
-              <label className="text-[10px] font-black uppercase tracking-widest text-amber-300 block mb-1">
-                Panelist B
-              </label>
+          <motion.div
+            animate={{
+              scale: speakerStates.b === 'speaking' ? 1.012 : 1,
+              opacity: isSending && speakerStates.b === 'waiting' ? 0.72 : 1,
+            }}
+            transition={{ duration: 0.35, ease: 'easeOut' }}
+            className={cn(
+              'p-3.5 rounded-2xl border flex items-center gap-3.5 transition-all duration-300',
+              speakerStates.b === 'speaking'
+                ? 'border-amber-400/80 bg-amber-950/45 shadow-[0_0_24px_rgba(251,191,36,0.18)]'
+                : speakerStates.b === 'preparing'
+                  ? 'border-amber-400/50 bg-amber-950/30'
+                  : 'border-amber-500/30 bg-amber-950/20'
+            )}
+          >
+            <div className="relative shrink-0">
+              <img
+                src={figureB.avatar}
+                alt={figureB.name}
+                className={cn(
+                  'w-14 h-14 rounded-xl object-cover border-2 transition-all duration-300',
+                  speakerStates.b === 'speaking'
+                    ? 'border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.5)]'
+                    : 'border-amber-400/50'
+                )}
+                referrerPolicy="no-referrer"
+              />
+            </div>
+            <div className="flex-1 min-w-0 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[10px] font-black uppercase tracking-widest text-amber-300">
+                  Panelist B
+                </label>
+                {renderStateBadge(speakerStates.b, 'b')}
+              </div>
               <select
                 value={figureB.id}
                 onChange={(e) => handleSelectB(e.target.value)}
@@ -442,7 +854,36 @@ export const RoundtablePanel: React.FC = () => {
                 ))}
               </select>
             </div>
+          </motion.div>
+        </div>
+
+        {/* Discussion Mode Selector */}
+        <div className="pt-1 flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {DISCUSSION_MODES.map((m) => {
+              const Icon = m.icon;
+              const active = discussionMode === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setDiscussionMode(m.id)}
+                  className={cn(
+                    'px-3 py-1.5 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 transition-all duration-200',
+                    active
+                      ? theme === 'futuristic'
+                        ? 'bg-cyan-500/20 border-cyan-400/70 text-cyan-100 shadow-[0_0_12px_rgba(34,211,238,0.16)]'
+                        : 'bg-amber-500/25 border-amber-400/70 text-amber-100'
+                      : 'bg-white/5 border-white/10 text-white/65 hover:text-white hover:bg-white/10'
+                  )}
+                >
+                  <Icon size={13} />
+                  <span>{m.label}</span>
+                </button>
+              );
+            })}
           </div>
+          <p className="text-[11px] opacity-60 pl-0.5">{activeModeMeta.hint}</p>
         </div>
       </div>
 
@@ -455,10 +896,16 @@ export const RoundtablePanel: React.FC = () => {
       >
         {/* Top Toolbar */}
         <div className="px-5 py-3 border-b border-white/10 flex flex-wrap items-center justify-between gap-3 bg-black/40">
-          <div className="text-xs font-bold">
-            <span className="text-cyan-300">{figureA.name}</span>
-            <span className="mx-2 opacity-40">vs.</span>
-            <span className="text-amber-300">{figureB.name}</span>
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="text-xs font-bold">
+              <span className="text-cyan-300">{figureA.name}</span>
+              <span className="mx-2 opacity-40">vs.</span>
+              <span className="text-amber-300">{figureB.name}</span>
+            </div>
+            <span className="hidden sm:inline-flex items-center gap-1 text-[10px] opacity-55 border-l border-white/10 pl-3">
+              <Info size={11} />
+              <span>AI dialogue grounded in documented history & interpretation</span>
+            </span>
           </div>
           {messages.length > 0 && (
             <div className="flex items-center gap-2">
@@ -486,15 +933,16 @@ export const RoundtablePanel: React.FC = () => {
                 </button>
               )}
               <button
-                onClick={() =>
+                onClick={() => {
+                  handleStopStream();
+                  setSpeakerStates({ a: 'standby', b: 'standby' });
                   setThreadsByPair((prev) => {
                     const next = { ...prev };
                     delete next[pairKey];
                     return next;
-                  })
-                }
-                disabled={isSending}
-                className="px-3 py-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-bold flex items-center gap-1.5 disabled:opacity-40"
+                  });
+                }}
+                className="px-3 py-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-bold flex items-center gap-1.5"
               >
                 <Trash2 size={13} />
                 <span>Clear</span>
@@ -504,16 +952,21 @@ export const RoundtablePanel: React.FC = () => {
         </div>
 
         {/* Messages */}
-        <div ref={scrollRef} className="p-5 md:p-6 space-y-5 max-h-[520px] min-h-[320px] overflow-y-auto">
+        <div
+          ref={scrollRef}
+          onScroll={handleScroll}
+          className="p-5 md:p-6 space-y-6 max-h-[600px] min-h-[340px] overflow-y-auto scroll-smooth"
+        >
           {messages.length === 0 && (
             <div className="py-10 text-center flex flex-col items-center gap-4">
               <Users size={42} className="opacity-45 text-cyan-400" />
-              <div className="space-y-1">
-                <p className="text-lg font-black uppercase tracking-wider opacity-80">
+              <div className="space-y-1.5">
+                <p className="text-lg font-black uppercase tracking-wider opacity-85">
                   Moderate the Roundtable
                 </p>
-                <p className="text-xs opacity-60 max-w-md mx-auto">
-                  Pose a debate question to {figureA.name} and {figureB.name}, or pick a starter below.
+                <p className="text-xs opacity-65 max-w-lg mx-auto leading-relaxed">
+                  {figureA.name} and {figureB.name} are on standby. Neither will speak until you invite them.
+                  Pose a complex historical, political, cultural, or philosophical question below—or choose a starter.
                 </p>
               </div>
               <div className="flex flex-wrap justify-center gap-2 max-w-2xl">
@@ -522,7 +975,7 @@ export const RoundtablePanel: React.FC = () => {
                     key={idx}
                     disabled={isSending}
                     onClick={() => handleSend(starter)}
-                    className="px-3.5 py-2 rounded-xl border border-cyan-500/25 bg-cyan-500/10 hover:bg-cyan-500/20 text-xs text-cyan-100 text-left flex items-center gap-2 transition-all"
+                    className="px-3.5 py-2.5 rounded-xl border border-cyan-500/25 bg-cyan-500/10 hover:bg-cyan-500/20 text-xs text-cyan-100 text-left flex items-center gap-2 transition-all"
                   >
                     <Sparkles size={13} className="shrink-0" />
                     <span>{starter}</span>
@@ -532,113 +985,295 @@ export const RoundtablePanel: React.FC = () => {
             </div>
           )}
 
-          {messages.map((msg) => (
-            <div
-              key={msg.id}
-              className={cn('flex gap-4 max-w-[92%]', msg.slot === 'user' ? 'ml-auto flex-row-reverse' : '')}
-            >
-              {msg.slot === 'user' ? (
-                <div className="w-11 h-11 rounded-xl bg-purple-600/25 border border-purple-400/50 flex items-center justify-center shrink-0">
-                  <UserIcon size={20} className="text-purple-200" />
-                </div>
-              ) : (
-                <img
-                  src={msg.avatar}
-                  alt={msg.senderName}
-                  className={cn(
-                    'w-11 h-11 rounded-xl object-cover border-2 shrink-0',
-                    msg.slot === 'a' ? 'border-cyan-400' : 'border-amber-400'
-                  )}
-                  referrerPolicy="no-referrer"
-                />
-              )}
-              <div className="flex flex-col gap-1">
-                <span
-                  className={cn(
-                    'text-[10px] font-black uppercase tracking-widest',
-                    msg.slot === 'user'
-                      ? 'text-right text-purple-300'
-                      : msg.slot === 'a'
-                        ? 'text-cyan-300'
-                        : 'text-amber-300'
-                  )}
-                >
-                  {msg.senderName}
-                </span>
-                <div
-                  className={cn(
-                    'p-4 rounded-2xl text-sm md:text-base leading-relaxed whitespace-pre-wrap border',
-                    msg.slot === 'user'
-                      ? 'bg-purple-600 text-white border-purple-400/40'
-                      : msg.slot === 'a'
-                        ? 'bg-cyan-950/35 border-cyan-500/30 text-white'
-                        : 'bg-amber-950/35 border-amber-500/30 text-amber-50'
-                  )}
-                >
-                  {renderFormattedText(msg.text)}
-                </div>
-                {msg.slot !== 'user' && isSpeechSynthesisSupported() && (
-                  <button
-                    onClick={() => handleToggleSpeech(msg)}
+          <AnimatePresence initial={false}>
+            {messages.map((msg) => (
+              <motion.div
+                key={msg.id}
+                initial={{ opacity: 0, y: 12, scale: 0.99 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+                className={cn(
+                  'flex gap-4',
+                  msg.slot === 'user' ? 'max-w-[85%] ml-auto flex-row-reverse' : 'max-w-[95%]'
+                )}
+              >
+                {msg.slot === 'user' ? (
+                  <div className="w-11 h-11 rounded-xl bg-purple-600/25 border border-purple-400/50 flex items-center justify-center shrink-0">
+                    <UserIcon size={20} className="text-purple-200" />
+                  </div>
+                ) : (
+                  <motion.div
+                    animate={{
+                      boxShadow: msg.streaming
+                        ? msg.slot === 'a'
+                          ? '0 0 18px rgba(34,211,238,0.45)'
+                          : '0 0 18px rgba(251,191,36,0.45)'
+                        : '0 0 0px rgba(0,0,0,0)',
+                    }}
+                    transition={{ duration: 0.4 }}
+                    className="rounded-xl shrink-0 h-fit"
+                  >
+                    <img
+                      src={msg.avatar}
+                      alt={msg.senderName}
+                      className={cn(
+                        'w-12 h-12 rounded-xl object-cover border-2 transition-colors duration-300',
+                        msg.slot === 'a' ? 'border-cyan-400' : 'border-amber-400'
+                      )}
+                      referrerPolicy="no-referrer"
+                    />
+                  </motion.div>
+                )}
+
+                <div className="flex flex-col gap-1.5 min-w-0 flex-1">
+                  <div
                     className={cn(
-                      'px-2.5 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1.5 w-fit transition-all',
-                      speakingMsgId === msg.id
-                        ? 'bg-cyan-500 text-black border-cyan-300'
-                        : 'bg-white/5 border-white/15 text-white/70 hover:text-white hover:bg-white/10'
+                      'flex items-center gap-2 flex-wrap',
+                      msg.slot === 'user' ? 'justify-end' : 'justify-start'
                     )}
                   >
-                    {speakingMsgId === msg.id ? <Square size={10} className="fill-current" /> : <Volume2 size={11} />}
-                    <span>{speakingMsgId === msg.id ? 'Stop' : 'Listen'}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
+                    <span
+                      className={cn(
+                        'text-[10.5px] font-black uppercase tracking-widest',
+                        msg.slot === 'user'
+                          ? 'text-purple-300'
+                          : msg.slot === 'a'
+                            ? 'text-cyan-300'
+                            : 'text-amber-300'
+                      )}
+                    >
+                      {msg.senderName}
+                    </span>
+                    {msg.slot !== 'user' && msg.turnKind && (
+                      <span className="px-2 py-0.5 rounded-md bg-white/5 border border-white/10 text-[9.5px] font-bold uppercase tracking-wider text-white/60">
+                        {TURN_KIND_LABELS[msg.turnKind]}
+                      </span>
+                    )}
+                    {msg.slot !== 'user' && msg.streaming && (
+                      <span className="text-[10px] font-semibold text-white/55">Speaking…</span>
+                    )}
+                    {msg.slot !== 'user' && !msg.streaming && msg.wordCount ? (
+                      <span className="text-[10px] text-white/40">{msg.wordCount} words</span>
+                    ) : null}
+                  </div>
 
-          {isSending && (
-            <div className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-white/5 border border-white/10 w-fit">
-              <Loader2 size={16} className="animate-spin text-cyan-400" />
-              <span className="text-xs font-bold opacity-75">
-                {figureA.name} & {figureB.name} are debating your question...
-              </span>
-            </div>
+                  <div
+                    className={cn(
+                      'p-4 md:p-5 rounded-2xl border transition-all duration-300',
+                      msg.slot === 'user'
+                        ? 'bg-purple-600/90 text-white border-purple-400/40'
+                        : msg.slot === 'a'
+                          ? cn(
+                              'bg-cyan-950/35 text-slate-50',
+                              msg.streaming
+                                ? 'border-cyan-400/75 shadow-[0_0_24px_rgba(34,211,238,0.12)]'
+                                : 'border-cyan-500/25'
+                            )
+                          : cn(
+                              'bg-amber-950/35 text-amber-50',
+                              msg.streaming
+                                ? 'border-amber-400/75 shadow-[0_0_24px_rgba(251,191,36,0.12)]'
+                                : 'border-amber-500/25'
+                            )
+                    )}
+                  >
+                    {msg.text ? (
+                      <>
+                        {renderParagraphs(msg.text)}
+                        {msg.streaming && (
+                          <span
+                            className={cn(
+                              'inline-block w-1.5 h-4 ml-1 align-middle rounded-[1px] opacity-80',
+                              msg.slot === 'a' ? 'bg-cyan-300' : 'bg-amber-300'
+                            )}
+                          />
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-xs opacity-65">Preparing opening thoughts…</span>
+                    )}
+                  </div>
+
+                  {msg.slot !== 'user' && !msg.streaming && isSpeechSynthesisSupported() && (
+                    <button
+                      onClick={() => handleToggleSpeech(msg)}
+                      className={cn(
+                        'px-2.5 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1.5 w-fit transition-all',
+                        speakingMsgId === msg.id
+                          ? 'bg-cyan-500 text-black border-cyan-300'
+                          : 'bg-white/5 border-white/15 text-white/70 hover:text-white hover:bg-white/10'
+                      )}
+                    >
+                      {speakingMsgId === msg.id ? <Square size={10} className="fill-current" /> : <Volume2 size={11} />}
+                      <span>{speakingMsgId === msg.id ? 'Stop' : 'Listen'}</span>
+                    </button>
+                  )}
+                </div>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+
+          {isSending && activeTurnLabel && (
+            <motion.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-white/5 border border-white/10 w-full max-w-md"
+            >
+              <span className="text-xs font-semibold opacity-80">{activeTurnLabel}</span>
+              <button
+                type="button"
+                onClick={handleStopStream}
+                className="text-[11px] font-bold text-red-300 hover:text-red-200 flex items-center gap-1 shrink-0"
+              >
+                <StopCircle size={13} />
+                <span>Stop</span>
+              </button>
+            </motion.div>
           )}
         </div>
 
+        {/* Explicit Post-Turn Moderator Follow-Up Controls (Zero Auto-Chaining) */}
+        {!isSending && lastBotMessage && (
+          <div className="px-4 py-2.5 border-t border-white/10 bg-black/30 flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-black uppercase tracking-wider text-white/45 mr-1">
+              Next step:
+            </span>
+            <button
+              type="button"
+              onClick={() => runExchange({ target: 'both', intent: 'continue' })}
+              className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/15 text-[11px] font-bold flex items-center gap-1 transition-all"
+            >
+              <ArrowRight size={11} />
+              <span>Continue Exchange</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => runExchange({ target: 'a', intent: 'respond' })}
+              className="px-2.5 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-200 text-[11px] font-bold transition-all"
+            >
+              Invite {shortName(figureA.name)}
+            </button>
+            <button
+              type="button"
+              onClick={() => runExchange({ target: 'b', intent: 'respond' })}
+              className="px-2.5 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-200 text-[11px] font-bold transition-all"
+            >
+              Invite {shortName(figureB.name)}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                runExchange({
+                  target: lastBotMessage.slot === 'a' ? 'b' : 'a',
+                  intent: 'challenge',
+                  mode: 'disagreement',
+                })
+              }
+              className="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-200 text-[11px] font-bold transition-all"
+            >
+              Challenge Previous Point
+            </button>
+            <button
+              type="button"
+              onClick={() => runExchange({ target: 'both', intent: 'clarify' })}
+              className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-white/75 text-[11px] font-bold transition-all"
+            >
+              Deepen Context
+            </button>
+          </div>
+        )}
+
         {errorMsg && (
-          <div className="mx-5 mb-3 px-4 py-2.5 rounded-xl bg-red-950/70 border border-red-500/40 text-red-200 text-xs flex items-center justify-between gap-2">
+          <div className="mx-5 my-3 px-4 py-2.5 rounded-xl bg-red-950/70 border border-red-500/40 text-red-200 text-xs flex items-center justify-between gap-2">
             <span className="flex items-center gap-2">
-              <AlertTriangle size={14} />
+              <AlertTriangle size={14} className="shrink-0" />
               {errorMsg}
             </span>
-            <button onClick={() => setErrorMsg(null)} className="underline">
+            <button onClick={() => setErrorMsg(null)} className="underline shrink-0">
               Dismiss
             </button>
           </div>
         )}
 
-        {/* Input */}
-        <div className="p-4 border-t border-white/10 bg-black/50 flex gap-3">
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-            placeholder={`Ask ${figureA.name} and ${figureB.name} to debate a topic...`}
-            className="flex-1 px-4 py-3 rounded-xl bg-black/70 border border-cyan-500/30 focus:border-cyan-400 outline-none text-sm text-white"
-          />
-          <button
-            onClick={() => handleSend()}
-            disabled={!input.trim() || isSending}
-            className={cn(
-              'px-5 py-3 rounded-xl font-black text-xs uppercase tracking-wider flex items-center gap-2 transition-all',
-              theme === 'futuristic' ? 'bg-cyan-500 text-black hover:bg-cyan-400' : 'bg-amber-600 text-white',
-              (!input.trim() || isSending) && 'opacity-45 cursor-not-allowed'
+        {/* Input + Explicit Speaker Target Selector */}
+        <div className="p-4 border-t border-white/10 bg-black/50 space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-black uppercase tracking-wider text-white/45">
+              Speak to:
+            </span>
+            {(
+              [
+                { id: 'both', label: 'Both Panelists' },
+                { id: 'a', label: `Only ${shortName(figureA.name)}` },
+                { id: 'b', label: `Only ${shortName(figureB.name)}` },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setSpeakerTarget(opt.id)}
+                className={cn(
+                  'px-2.5 py-1 rounded-lg border text-[10.5px] font-bold transition-all',
+                  speakerTarget === opt.id
+                    ? opt.id === 'a'
+                      ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-100'
+                      : opt.id === 'b'
+                        ? 'bg-amber-500/20 border-amber-400/60 text-amber-100'
+                        : 'bg-white/15 border-white/40 text-white'
+                    : 'bg-white/5 border-white/10 text-white/55 hover:text-white'
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex gap-3">
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSend()}
+              placeholder={
+                speakerTarget === 'a'
+                  ? `Direct a question exclusively to ${figureA.name}…`
+                  : speakerTarget === 'b'
+                    ? `Direct a question exclusively to ${figureB.name}…`
+                    : `Ask ${figureA.name} and ${figureB.name} to explore a topic (${activeModeMeta.label})…`
+              }
+              className="flex-1 px-4 py-3 rounded-xl bg-black/70 border border-cyan-500/30 focus:border-cyan-400 outline-none text-sm text-white"
+            />
+            {isSending ? (
+              <button
+                type="button"
+                onClick={handleStopStream}
+                className="px-5 py-3 rounded-xl font-black text-xs uppercase tracking-wider flex items-center gap-2 bg-red-600/85 hover:bg-red-500 text-white transition-all"
+              >
+                <StopCircle size={15} />
+                <span className="hidden sm:inline">Stop</span>
+              </button>
+            ) : (
+              <button
+                onClick={() => handleSend()}
+                disabled={!input.trim()}
+                className={cn(
+                  'px-5 py-3 rounded-xl font-black text-xs uppercase tracking-wider flex items-center gap-2 transition-all',
+                  theme === 'futuristic' ? 'bg-cyan-500 text-black hover:bg-cyan-400' : 'bg-amber-600 text-white hover:bg-amber-500',
+                  !input.trim() && 'opacity-45 cursor-not-allowed'
+                )}
+              >
+                <Send size={15} />
+                <span className="hidden sm:inline">
+                  {speakerTarget === 'a'
+                    ? `Ask ${shortName(figureA.name)}`
+                    : speakerTarget === 'b'
+                      ? `Ask ${shortName(figureB.name)}`
+                      : 'Moderate'}
+                </span>
+              </button>
             )}
-          >
-            <Send size={15} />
-            <span className="hidden sm:inline">Moderate</span>
-          </button>
+          </div>
         </div>
       </div>
     </div>
